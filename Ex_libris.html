@@ -345,6 +345,19 @@ a { color: var(--sage); }
 @keyframes fade { from { opacity: 0; } }
 .sheet h2 { font-size: 27px; margin-bottom: 4px; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border-radius: 16px; padding: 4px; margin: 10px 0 14px; border: 1px solid var(--line); }
+.seg.seg3 { grid-template-columns: repeat(3, 1fr); margin-bottom: 8px; }
+.seg.seg3 button.on { background: var(--gold); color: #2b2312; }
+.time { display: flex; align-items: center; gap: 6px; }
+.time input { flex: 1; width: 0; min-width: 0; height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); text-align: center; font-weight: 700; padding: 0 4px; outline: none; }
+.prog-card .time input { background: var(--card2); font-size: 18px; }
+.time input:focus { border-color: var(--sage); }
+.time span { color: var(--mute); font-size: 13px; font-weight: 700; }
+.art-count { display: flex; gap: 8px; margin-bottom: 12px; }
+.art-count div { flex: 1; min-width: 0; padding: 10px 6px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); text-align: center; }
+.art-count b { display: block; font-family: var(--serif); font-size: 24px; line-height: 1.1; font-variant-numeric: lining-nums; }
+.art-count span { font-size: 10.5px; color: var(--mute); font-weight: 600; }
+.art-count .main { border-color: var(--gold); }
+.art-count .main b { color: var(--gold); }
 .seg button { height: 38px; border-radius: 12px; font-weight: 800; font-size: 13px; color: var(--mute); }
 .seg button.on { background: var(--sage); color: var(--on-sage); }
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
@@ -435,6 +448,7 @@ input[type=range] { width: 100%; accent-color: var(--sage); }
   .day .pg { font-size: 8.5px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+.field .searchbox input { border: 0; background: none; padding: 0; height: 100%; }
 
 </style>
 </head>
@@ -1410,7 +1424,7 @@ var KEY = 'exlibris.v1';
 var S = load();
 
 function blank() {
-  return { books: [], settings: { theme: 'dark', dayGoal: 20, dayGoalFx: 25, yearGoal: 24, showCal: false }, seenBadges: [], rank: 0 };
+  return { books: [], settings: { theme: 'dark', dayGoal: 20, dayGoalFx: 25, yearGoal: 24, showCal: false, a5: 1800 }, seenBadges: [], rank: 0 };
 }
 function load() {
   try {
@@ -1443,14 +1457,18 @@ function book(id) { for (var i = 0; i < S.books.length; i++) if (S.books[i].id =
 function newBook(o) {
   var b = Object.assign({ id: uid(), title: '', author: '', year: '', pages: 0, cur: 0, status: 'reading', start: today(), end: '',
     cover: '', isbn: '', rating: 0, notes: '', src: null, log: [], added: today(), lang: 'pl' }, o);
-  if (b.status === 'done') { b.cur = b.pages; b.end = b.end || today(); }
+  if (b.status === 'done') { b.cur = b.pages; b.end = b.end || today(); if (b.mins) b.curMin = b.mins; }
   S.books.unshift(b); save();
   return b;
 }
-function pct(b) { return b.pages ? Math.min(100, Math.round(b.cur / b.pages * 100)) : 0; }
+function isBook(b) { return b.kind !== 'art'; } // artykuły dokładają strony, ale nie liczą się jako książki
+function pct(b) {
+  if (b.kind === 'audio' && b.mins) return Math.min(100, Math.round((b.curMin || 0) / b.mins * 100));
+  return b.pages ? Math.min(100, Math.round(b.cur / b.pages * 100)) : 0;
+}
 function byStatus(st) { return S.books.filter(function (b) { return b.status === st; }); }
 function finished() {
-  return byStatus('done').filter(function (b) { return b.end; }).sort(function (a, b) { return a.end < b.end ? 1 : -1; });
+  return byStatus('done').filter(function (b) { return b.end && isBook(b); }).sort(function (a, b) { return a.end < b.end ? 1 : -1; });
 }
 function srcBook(list, key) {
   for (var i = 0; i < S.books.length; i++) { var s = S.books[i].src; if (s && s.list === list && s.key === key) return S.books[i]; }
@@ -1479,6 +1497,7 @@ function finishBook(b, date) {
     if (last && last.d === d) last.p += delta; else b.log.push({ d: d, p: delta });
     b.cur = b.pages;
   }
+  if (b.mins) b.curMin = b.mins;
   b.status = 'done'; b.end = date || today(); if (!b.start) b.start = b.end;
   save();
 }
@@ -1547,9 +1566,10 @@ var RANKS = [
   [34000, 'Encyklopedysta', 'Diderot podpisałby się pod tobą.'],
   [50000, 'Strażnik Aleksandrii', 'Biblioteka przetrwała dzięki tobie.']
 ];
+function doneXp(b) { return isBook(b) ? 60 + (b.src ? 30 : 0) : 10; }
 function xp() {
   var x = totalPages();
-  S.books.forEach(function (b) { if (b.status === 'done') x += 60 + (b.src ? 30 : 0); });
+  S.books.forEach(function (b) { if (b.status === 'done') x += doneXp(b); });
   x += earnedBadges().length * 40;
   return x;
 }
@@ -1580,7 +1600,7 @@ function kanonCountries() {
 
 /* ---------- odznaki ---------- */
 function BADGES() {
-  var done = byStatus('done'), nDone = done.length, tp = totalPages(), st = Math.max(streak(), bestStreak());
+  var done = byStatus('done').filter(isBook), nDone = done.length, tp = totalPages(), st = Math.max(streak(), bestStreak());
   var kDone = done.filter(function (b) { return b.src && b.src.list === 'kanon'; }).length;
   var cDone = done.filter(function (b) { return b.src && b.src.list === 'czarne'; });
   var kc = kanonCountries(), touched = 0, full = 0;
@@ -2056,7 +2076,7 @@ function celebrateProgress(b, res, ev) {
   if (!res.delta) return;
   var x = ev && ev.clientX ? ev.clientX : innerWidth / 2, y = ev && ev.clientY ? ev.clientY : innerHeight / 2;
   if (res.delta > 0) { floater('+' + res.delta, x, y); setTimeout(function () { floater('+' + res.delta + ' XP', x + 26, y - 10, 'xp'); }, 160); buzz(10); }
-  if (res.finished) { setTimeout(function () { celebrateFinish(b); }, 250); return; }
+  if (res.finished) { setTimeout(function () { celebrateFinish(b); }, 250); if (!isBook(b)) goalToast(res.dayBefore, res.dayAfter); return; }
   [25, 50, 75, 90].forEach(function (m) {
     if (res.before < m && res.after >= m) {
       var t = { 25: ['🌱', 'Ćwierć drogi!'], 50: ['⚖️', 'Półmetek!'], 75: ['🏇', 'Trzy czwarte za tobą!'], 90: ['🏁', 'Ostatnia prosta!'] }[m];
@@ -2064,8 +2084,11 @@ function celebrateProgress(b, res, ev) {
       if (m >= 50) confetti(m === 90 ? 70 : 40);
     }
   });
-  if (res.dayBefore < 1 && res.dayAfter >= 1) { setTimeout(function () { toast('🔥', 'Cel dnia osiągnięty!', 'Seria: ' + streak() + ' ' + plural(streak(), 'dzień', 'dni', 'dni') + '. ' + maxim(), 4200); confetti(50); buzz([30, 50, 30]); }, 500); }
+  goalToast(res.dayBefore, res.dayAfter);
   afterChange();
+}
+function goalToast(before, after) {
+  if (before < 1 && after >= 1) { setTimeout(function () { toast('🔥', 'Cel dnia osiągnięty!', 'Seria: ' + streak() + ' ' + plural(streak(), 'dzień', 'dni', 'dni') + '. ' + maxim(), 4200); confetti(50); buzz([30, 50, 30]); }, 500); }
 }
 var lastRank = null;
 function afterChange() {
@@ -2081,12 +2104,16 @@ function afterChange() {
 function updateRankLine() { $('#rankLine').textContent = rankOf(xp()).name; }
 
 function celebrateFinish(b) {
+  if (!isBook(b)) { // artykuł: krócej, bez pełnego ekranu
+    toast('📰', 'Przeczytany: ' + esc(b.title), fmt(b.chars) + ' znaków · ' + a5Txt(b.chars, b.per) + ' str. A5 · +' + doneXp(b) + ' XP', 4200);
+    confetti(50); buzz([20, 40, 20]); afterChange(); render(); return;
+  }
   var nYear = finished().filter(function (x) { return x.end.slice(0, 4) === today().slice(0, 4); }).length;
   var el = $('#celebrate');
   el.innerHTML = '<div class="cel"><div class="wax">FINIS</div>' + coverHtml(b) +
-    '<h2>' + esc(b.title) + '</h2><p>Ukończona ' + niceDate(b.end) + '. To ' + nYear + '. książka w tym roku' +
+    '<h2>' + esc(b.title) + '</h2><p>' + (b.mins ? '🎧 Wysłuchany ' : 'Ukończona ') + niceDate(b.end) + '. To ' + nYear + '. książka w tym roku' +
     (S.settings.yearGoal ? ' (cel: ' + S.settings.yearGoal + ')' : '') + '.</p>' +
-    '<div class="gains"><span>+' + (60 + (b.src ? 30 : 0)) + ' XP</span><span class="b">' + fmt(b.pages) + ' stron</span>' + (b.src ? '<span class="b">' + CATS[b.src.list].name + ' ✓</span>' : '') + '</div>' +
+    '<div class="gains"><span>+' + doneXp(b) + ' XP</span><span class="b">' + fmt(b.pages) + ' stron</span>' + (b.mins ? '<span class="b">' + fmtMin(b.mins) + '</span>' : '') + (b.src ? '<span class="b">' + CATS[b.src.list].name + ' ✓</span>' : '') + '</div>' +
     '<div class="quote">' + MAXIMS[Math.floor(Math.random() * MAXIMS.length)][0] + '</div>' +
     '<p>Jak oceniasz?</p><div class="stars" id="celStars">' + [1, 2, 3, 4, 5].map(function (n) { return '<button data-n="' + n + '" class="' + (b.rating >= n ? 'on' : '') + '">' + ico('star') + '</button>'; }).join('') + '</div>' +
     '<button class="pill" id="celOk">Dalej</button></div>';
@@ -2129,6 +2156,197 @@ function confetti(n) {
 
 </script>
 <script>
+/* Audiobooki (czas → strony wersji papierowej) i artykuły (link → znaki → strony A5) */
+var KIND = {
+  book: { icon: '', name: 'Książka', add: 'Nowa książka', st: { reading: 'czytam', done: 'przeczytana', want: 'na później' } },
+  audio: { icon: '🎧', name: 'Audiobook', add: 'Nowy audiobook', st: { reading: 'słucham', done: 'wysłuchany', want: 'na później' } },
+  art: { icon: '📰', name: 'Artykuł', add: 'Nowy artykuł', st: { reading: 'czytam', done: 'przeczytany', want: 'na później' } }
+};
+function kindOf(b) { return KIND[b.kind] ? b.kind : 'book'; }
+function kindIcon(b) { var i = KIND[kindOf(b)].icon; return i ? i + ' ' : ''; }
+function stLabel(b) { return KIND[kindOf(b)].st[b.status]; }
+
+/* ---------- audiobooki ---------- */
+function fmtMin(m) {
+  m = Math.round(m || 0); var h = Math.floor(m / 60), r = m % 60;
+  return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min';
+}
+function timeInputs(id, mins) {
+  return '<div class="time"><input type="number" min="0" inputmode="numeric" id="' + id + 'H" value="' + (mins ? Math.floor(mins / 60) : '') + '" placeholder="0" aria-label="Godziny"><span>h</span>' +
+    '<input type="number" min="0" inputmode="numeric" id="' + id + 'M" value="' + (mins ? Math.round(mins) % 60 : '') + '" placeholder="0" aria-label="Minuty"><span>min</span></div>';
+}
+function readTime(root, id) { return Math.max(0, Math.round((+$('#' + id + 'H', root).value || 0) * 60 + (+$('#' + id + 'M', root).value || 0))); }
+/* ostatnia strona zalicza się dopiero po wysłuchaniu całości, żeby zaokrąglenie nie kończyło książki za wcześnie */
+function audioPage(b, m) { return m >= b.mins ? b.pages : Math.min(b.pages - 1, Math.floor(m / b.mins * b.pages)); }
+function setMinutes(b, m) {
+  m = Math.max(0, Math.min(b.mins, Math.round(m)));
+  var before = pct(b), dm = m - (b.curMin || 0);
+  if (!dm) return { delta: 0, mins: 0 };
+  b.curMin = m;
+  var res = setProgress(b, audioPage(b, m));
+  save();
+  res.mins = dm; res.before = before; res.after = pct(b);
+  return res;
+}
+
+/* tekst postępu na kartach „Teraz czytam” */
+function nowSmall(b) {
+  if (!b.pages) return 'brak liczby stron';
+  if (kindOf(b) === 'audio') return '<b>' + fmtMin(b.curMin) + '</b><br>z ' + fmtMin(b.mins) + '<br>≈ str. ' + b.cur + ' z ' + b.pages;
+  return 'strona <b>' + b.cur + '</b><br>z ' + b.pages;
+}
+function quickBtns(b) {
+  var k = kindOf(b);
+  if (k === 'audio') return '<button data-addmin="15">+15′</button><button data-addmin="30">+30′</button><button data-addmin="60">+60′</button><button class="page" data-open="' + b.id + '">Czas…</button>';
+  if (k === 'art') return '<button data-add="1">+1</button><button data-add="2">+2</button><button data-add="5">+5</button><button class="page" data-add="' + b.pages + '">Całość</button>';
+  return '<button data-add="5">+5</button><button data-add="10">+10</button><button data-add="25">+25</button><button class="page" data-open="' + b.id + '">Strona…</button>';
+}
+
+/* ---------- artykuły ---------- */
+function a5Chars() { return S.settings.a5 || 1800; }
+function countChars(t) {
+  var s = (t || '').replace(/\s+/g, ' ').trim();
+  return { all: s.length, solid: s.replace(/ /g, '').length };
+}
+function a5Pages(chars, per) { return chars / (per || a5Chars()); }
+function a5Round(chars, per) { return chars ? Math.max(1, Math.round(a5Pages(chars, per))) : 0; }
+function a5Txt(chars, per) { return a5Pages(chars, per).toFixed(1).replace('.', ','); }
+function safeUrl(u) {
+  u = (u || '').trim(); if (u && !/^[a-z][a-z0-9+.-]*:/i.test(u) && /^[^\s\/]+\.[^\s\/]+/.test(u)) u = 'https://' + u;
+  try { var x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; }
+}
+function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
+function guessLang(t) {
+  t = (t || '').toLowerCase(); var n = t.length || 1, k = function (re) { return (t.match(re) || []).length / n; };
+  if (k(/[а-яіїєґ]/g) > .3) return k(/[іїєґ]/g) > .01 ? 'uk' : 'ru';
+  if (k(/[ąęłżśćńź]/g) > .01) return 'pl';
+  if (k(/[ěřů]/g) > .005) return 'cs';
+  var w = function (re) { return (t.match(re) || []).length; };
+  var s = [['en', w(/\b(the|and|of|is|that)\b/g)], ['de', w(/\b(der|die|und|ist|nicht)\b/g)], ['fr', w(/\b(les|des|est|une|dans)\b/g)],
+    ['it', w(/\b(che|della|sono|per|gli)\b/g)], ['es', w(/\b(los|las|del|una|por)\b/g)]].sort(function (a, b) { return b[1] - a[1]; });
+  return s[0][1] > 3 ? s[0][0] : 'pl';
+}
+/* HTML strony → sam tekst artykułu: najgęstsze skupisko akapitów, bez menu, zgód, przypisów i polecanych tekstów */
+function extractArticle(html) {
+  var d = new DOMParser().parseFromString(html, 'text/html');
+  var len = function (e) { return e.textContent.replace(/\s+/g, ' ').trim().length; };
+  var meta = function (q) { var m = d.querySelector(q); return m ? (m.getAttribute('content') || '').trim() : ''; };
+  var h1 = d.querySelector('article h1, main h1, h1');
+  var title = (meta('meta[property="og:title"]') || (h1 && h1.textContent) || d.title || '').replace(/\s+/g, ' ').trim();
+  var ht = h1 ? h1.textContent.replace(/\s+/g, ' ').trim() : '';
+  title = ht && title.indexOf(ht) === 0 ? ht : title.split(' | ')[0].replace(/ [–-] Wikipedi.*$/, ''); // bez dopisków w rodzaju „– Wikipedia”
+  var ld = '', author = meta('meta[name="author"]');
+  $$('script[type="application/ld+json"]', d).forEach(function (x) {
+    try {
+      var j = JSON.parse(x.textContent);
+      [].concat(j['@graph'] || j).forEach(function (o) {
+        if (typeof o.articleBody === 'string' && o.articleBody.length > ld.length) ld = o.articleBody;
+        var au = o.articleBody || /Article|Posting/.test(o['@type']) ? [].concat(o.author || [])[0] : null;
+        if (!author && au) author = typeof au === 'string' ? au : au.name || '';
+      });
+    } catch (e) {}
+  });
+  if (/^https?:|@|Wikimedia/.test(author)) author = '';
+  $$('noscript', d).forEach(function (e) { if (len(e) < 1500) e.remove(); }); // bywa, że niedomknięty <noscript> obejmuje cały artykuł (culture.pl)
+  $$('script,style,template,svg,nav,footer,aside,form,button,iframe,figure,sup.reference,[hidden],[role="navigation"],[role="banner"],[role="dialog"]', d).forEach(function (e) { e.remove(); });
+  var sum = function (root) {
+    return $$('p', root).reduce(function (s, p) { var n = len(p); return n >= 40 ? s + n : s; }, 0);
+  };
+  var total = sum(d.body);
+  $$('[class],[id]', d.body).forEach(function (e) {
+    if (/cookie|consent|newsletter|share|social|related|recommend|comment|promo|advert|breadcrumb|popup|modal|references|reflist|mw-editsection|navbox|catlinks/i.test((e.getAttribute('class') || '') + ' ' + e.id) && sum(e) < total * .3) e.remove();
+  });
+  // schodzimy w głąb, dopóki jedno dziecko trzyma większość tekstu
+  var box = d.body, all = sum(box);
+  $$('article', d.body).forEach(function (a) { if (sum(a) > all * .5 && box.contains(a)) box = a; });
+  for (;;) {
+    var cur = sum(box), next = Array.prototype.filter.call(box.children, function (c) { return c.tagName !== 'P' && sum(c) >= cur * .75; })[0];
+    if (!cur || !next) break;
+    box = next;
+  }
+  var out = [], stop = false;
+  $$('p,h1,h2,h3,h4,h5,li,blockquote,pre', box).forEach(function (e) {
+    if (stop || (e.tagName !== 'P' && e.querySelector('p')) || (e.tagName !== 'LI' && e.closest('li')) || (e.tagName === 'LI' && e.parentElement.closest('li'))) return;
+    var t = e.textContent.replace(/\s+/g, ' ').trim(); if (!t) return;
+    var links = $$('a', e).reduce(function (s, x) { return s + len(x); }, 0);
+    if (/^H\d$/.test(e.tagName) && out.length > 3 && /^(przypisy|bibliografia|linki zewnętrzne|zobacz też|komentarze|czytaj (też|także|również)|references|external links|see also|comments)/i.test(t)) { stop = true; return; }
+    if (links > t.length * .7) return;
+    out.push(t);
+  });
+  var text = out.join('\n\n');
+  if (ld.length > text.length * 1.3) text = ld.replace(/<[^>]+>/g, ' ');
+  return { title: title, author: author.slice(0, 80), text: text.trim() };
+}
+function fetchArticle(url) {
+  var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 40000);
+  return fetch('https://r.jina.ai/' + url.replace(/#.*$/, ''), { signal: ctl.signal, headers: { Accept: 'application/json', 'X-Return-Format': 'html' } })
+    .then(function (r) { return r.json(); }).then(function (j) {
+      clearTimeout(t);
+      var d = j.data || {};
+      if (!d.html || /Target URL returned error (4|5)\d\d/.test(d.warning || '')) throw new Error('brak treści');
+      return extractArticle(d.html);
+    });
+}
+
+function artFormHtml(p) {
+  return '<label class="field"><span>Link do artykułu</span><div class="searchrow"><div class="searchbox"><input id="arUrl" type="url" inputmode="url" placeholder="https://…" value="' + esc(p.url || '') + '" autocomplete="off"></div>' +
+    '<button type="button" class="pill" id="arGet" style="height:48px;border-radius:16px">Pobierz</button></div></label><p class="muted" id="arMsg" style="font-size:12.5px;margin:-4px 2px 12px">Pobiorę treść i policzę znaki. Możesz też od razu wkleić tekst poniżej.</p>' +
+    '<div class="art-count" id="arCount"></div>' +
+    '<label class="field"><span>Treść (usuń, czego nie liczyć: menu, reklamy, komentarze)</span><textarea id="arText" style="height:150px" placeholder="Tekst artykułu"></textarea></label>' +
+    '<form id="artForm"><label class="field"><span>Tytuł</span><input name="title" required></label><label class="field"><span>Autor lub portal</span><input name="author"></label>' +
+    '<div class="two"><label class="field"><span>Język</span><select name="lang">' + langOptions('pl') + '</select></label>' +
+    '<label class="field"><span>Status</span><select name="status"><option value="done">Przeczytany</option><option value="reading">Czytam teraz</option><option value="want">Na później</option></select></label></div>' +
+    '<label class="field" id="arEnd"><span>Data przeczytania</span><input type="date" name="end" value="' + today() + '" max="' + today() + '"></label>' +
+    '<button class="pill" style="width:100%;margin-top:6px">' + ico('plus') + 'Dodaj artykuł</button></form>';
+}
+function artCountHtml(c) {
+  return '<div><b>' + fmt(c.all) + '</b><span>znaków ze spacjami</span></div><div><b>' + fmt(c.solid) + '</b><span>znaków bez spacji</span></div>' +
+    '<div class="main"><b>' + a5Txt(c.all) + '</b><span>stron A5 (po ' + fmt(a5Chars()) + ' zn.)</span></div>';
+}
+function bindArt(root) {
+  var f = $('#artForm', root), txt = $('#arText', root), url = $('#arUrl', root), msg = $('#arMsg', root), btn = $('#arGet', root), run = 0;
+  var recount = function () { $('#arCount', root).innerHTML = artCountHtml(countChars(txt.value)); };
+  recount();
+  txt.oninput = recount;
+  txt.onchange = function () { if (txt.value.length > 200) f.lang.value = guessLang(txt.value); };
+  var get = function () {
+    var u = safeUrl(url.value);
+    if (!u) { msg.textContent = 'To nie wygląda na poprawny link.'; return; }
+    url.value = u; var id = ++run; btn.disabled = true; btn.textContent = '…'; msg.textContent = 'Pobieram artykuł… (do pół minuty)';
+    fetchArticle(u).then(function (a) {
+      if (id !== run) return;
+      if (countChars(a.text).all < 200) throw new Error('mało tekstu');
+      txt.value = a.text; recount(); f.lang.value = guessLang(a.text);
+      if (a.title) f.title.value = a.title;
+      f.author.value = a.author || hostOf(u);
+      msg.textContent = countChars(a.text).all < 2500 ?'Pobrałem tylko krótki tekst – pewnie fragment (płatny artykuł?). Jeśli czytałeś całość, wklej ją poniżej.' : 'Gotowe. Sprawdź, czy tekst jest cały: płatne artykuły pobierają się tylko we fragmencie.';
+      buzz(10);
+    }).catch(function () {
+      if (id !== run) return;
+      if (!f.author.value) f.author.value = hostOf(u);
+      msg.textContent = 'Nie udało się pobrać treści (strona ją blokuje, link jest zły albo brak sieci). Skopiuj tekst artykułu i wklej go poniżej – policzę tak samo.';
+    }).then(function () { if (id === run) { btn.disabled = false; btn.textContent = 'Pobierz'; } });
+  };
+  btn.onclick = get;
+  url.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); get(); } };
+  url.onpaste = function () { setTimeout(function () { if (safeUrl(url.value)) get(); }, 0); };
+  f.status.onchange = function () { $('#arEnd', root).hidden = f.status.value !== 'done'; };
+  f.onsubmit = function (e) {
+    e.preventDefault();
+    var c = countChars(txt.value), st = f.status.value, end = f.end.value || today();
+    if (!c.all) { toast('📰', 'Brak treści artykułu', 'Pobierz ją z linku albo wklej tekst.'); return; }
+    var before = goalFrac(today()), per = a5Chars();
+    var b = newBook({ kind: 'art', title: f.title.value.trim(), author: f.author.value.trim(), lang: f.lang.value, url: safeUrl(url.value), chars: c.all, solid: c.solid, per: per,
+      pages: a5Round(c.all, per), status: 'reading', start: st === 'want' ? '' : st === 'done' ? end : today() });
+    if (st === 'want') b.status = 'want';
+    save(); closeSheet(); V.tab = 'shelf';
+    if (st === 'done') { finishBook(b, end); celebrateFinish(b); goalToast(before, goalFrac(today())); }
+    else { toast(st === 'want' ? '🔖' : '📰', st === 'want' ? 'Odłożony na później' : 'Na pulpicie!', esc(b.title) + ' · ' + fmt(c.all) + ' zn.'); afterChange(); render(); }
+  };
+}
+
+</script>
+<script>
 /* Widoki: Półka, Kalendarz, Kanon, Czarne, Trofea */
 var V = { tab: 'shelf', libFilter: 'all', libQ: '', calY: new Date().getFullYear(), calM: new Date().getMonth(),
   cat: { kanon: { q: '', f: 'all', open: {}, limit: {} }, czarne: { q: '', f: 'all', series: '', open: {}, limit: {} } } };
@@ -2165,7 +2383,7 @@ function viewShelf() {
   var yearDone = finished().filter(function (b) { return b.end.slice(0, 4) === y; }).length;
   var monday = (function () { var d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); })();
   var weekPages = pagesInRange(monday, today()), todayP = pagesOn(today()), g = S.settings.dayGoal || 20;
-  var sub = reading.length ? 'Na pulpicie ' + reading.length + ' ' + plural(reading.length, 'książka', 'książki', 'książek') + '. ' + (st ? 'Seria trwa – nie przerywaj jej dziś.' : 'Zacznij serię: kilka stron dziennie wystarczy.')
+  var sub = reading.length ? 'Na pulpicie ' + reading.length + ' ' + plural(reading.length, 'pozycja', 'pozycje', 'pozycji') + '. ' + (st ? 'Seria trwa – nie przerywaj jej dziś.' : 'Zacznij serię: kilka stron dziennie wystarczy.')
     : 'Twoja półka czeka. Dodaj książkę albo wybierz coś z Kanonu Europy lub z Czarnego.';
   var h = '<section class="card hero">' + BUST + '<h1>' + greeting() + '</h1><p class="sub">' + sub + '</p>' +
     '<div class="xp"><div class="xp-row"><span>' + r.name + '</span><b>' + fmt(x) + (r.to ? ' / ' + fmt(r.to) : '') + ' XP</b></div>' +
@@ -2181,9 +2399,9 @@ function viewShelf() {
     h += '<div class="reel">' + reading.map(function (b) {
       var p = pct(b);
       return '<article class="card now" data-id="' + b.id + '"><div class="now-top" data-open="' + b.id + '">' + coverHtml(b) +
-        '<div class="now-info"><h3>' + esc(b.title) + '</h3><div class="au">' + esc(b.author) + (isForeign(b) ? ' · 🌍 ' + langName(b.lang) : '') + '</div>' +
-        '<div class="ring-wrap">' + ring(p) + '<small>' + (b.pages ? 'strona <b>' + b.cur + '</b><br>z ' + b.pages : 'brak liczby stron') + '</small></div></div></div>' +
-        (b.pages ? '<div class="quick"><button data-add="5">+5</button><button data-add="10">+10</button><button data-add="25">+25</button><button class="page" data-open="' + b.id + '">Strona…</button></div>'
+        '<div class="now-info"><h3>' + kindIcon(b) + esc(b.title) + '</h3><div class="au">' + esc(b.author) + (isForeign(b) ? ' · 🌍 ' + langName(b.lang) : '') + '</div>' +
+        '<div class="ring-wrap">' + ring(p) + '<small>' + nowSmall(b) + '</small></div></div></div>' +
+        (b.pages ? '<div class="quick">' + quickBtns(b) + '</div>'
           : '<button class="pill gold" data-open="' + b.id + '">Podaj liczbę stron</button>') + '</article>';
     }).join('') + '</div>';
   } else h += '<div class="empty"><b>Pusty pulpit</b>Kliknij <b style="display:inline;font-size:inherit;color:var(--sage)">+</b>, by dodać książkę, albo zajrzyj do zakładek Kanon i Czarne.</div>';
@@ -2205,9 +2423,9 @@ function viewShelf() {
 
   h += '<div class="sec"><h2>Biblioteka</h2><span class="more">' + S.books.length + ' ' + plural(S.books.length, 'pozycja', 'pozycje', 'pozycji') + '</span></div>';
   if (S.books.length) {
-    var cnt = function (s) { return s === 'all' ? S.books.length : byStatus(s).length; };
+    var cnt = function (s) { return S.books.filter(function (b) { return libMatch(b, s); }).length; };
     h += '<div class="searchbox">' + ico('search') + '<input id="libQ" placeholder="Szukaj w bibliotece" value="' + esc(V.libQ) + '"></div>' +
-      '<div class="chips" style="margin-top:10px">' + [['all', 'Wszystkie'], ['reading', 'Czytam'], ['done', 'Przeczytane'], ['want', 'Na później']].map(function (c) {
+      '<div class="chips" style="margin-top:10px">' + [['all', 'Wszystkie'], ['reading', 'Czytam'], ['done', 'Przeczytane'], ['want', 'Na później'], ['audio', '🎧 Audiobooki'], ['art', '📰 Artykuły']].filter(function (c) { return c[0] !== 'audio' && c[0] !== 'art' || cnt(c[0]) || V.libFilter === c[0]; }).map(function (c) {
         return '<button class="chip ' + (V.libFilter === c[0] ? 'on' : '') + '" data-lib="' + c[0] + '">' + c[1] + '<span class="n">' + cnt(c[0]) + '</span></button>';
       }).join('') + '</div><div class="list" id="libList">' + libRows() + '</div>';
   }
@@ -2222,15 +2440,15 @@ function weekStrip() {
   }
   return out + '</div>';
 }
+function libMatch(b, f) { return f === 'all' || b.status === f || b.kind === f; }
 function libRows() {
   var q = norm(V.libQ), order = { reading: 0, want: 1, done: 2 };
-  var list = S.books.filter(function (b) { return (V.libFilter === 'all' || b.status === V.libFilter) && (!q || norm(b.title + ' ' + b.author).indexOf(q) >= 0); });
+  var list = S.books.filter(function (b) { return libMatch(b, V.libFilter) && (!q || norm(b.title + ' ' + b.author).indexOf(q) >= 0); });
   list.sort(function (a, b) { return order[a.status] - order[b.status] || (b.end || b.added || '').localeCompare(a.end || a.added || ''); });
   if (!list.length) return '<div class="empty">Nic tu nie ma.</div>';
-  var lbl = { reading: 'czytam', done: 'przeczytana', want: 'na później' };
   return list.map(function (b) {
-    return '<div class="row" data-open="' + b.id + '">' + coverHtml(b) + '<div class="mid"><b>' + esc(b.title) + '</b><small>' + esc(b.author) + (b.pages ? ' · ' + b.pages + ' s.' : '') + '</small>' +
-      (b.status === 'reading' ? bar(pct(b)) : '') + '</div><div class="end"><span class="badge-s ' + b.status + '">' + (b.status === 'done' ? ico('check') : '') + lbl[b.status] + '</span>' +
+    return '<div class="row" data-open="' + b.id + '">' + coverHtml(b) + '<div class="mid"><b>' + kindIcon(b) + esc(b.title) + '</b><small>' + esc(b.author) + (b.mins ? ' · ' + fmtMin(b.mins) : '') + (b.chars ? ' · ' + fmt(b.chars) + ' zn.' : '') + (b.pages ? ' · ' + b.pages + ' s.' : '') + '</small>' +
+      (b.status === 'reading' ? bar(pct(b)) : '') + '</div><div class="end"><span class="badge-s ' + b.status + '">' + (b.status === 'done' ? ico('check') : '') + stLabel(b) + '</span>' +
       (b.status === 'done' && b.end ? '<div style="margin-top:4px">' + niceDate(b.end) + '</div>' : b.status === 'reading' ? '<div style="margin-top:4px">' + pct(b) + '%</div>' : '') + '</div></div>';
   }).join('');
 }
@@ -2398,24 +2616,25 @@ function sourcesCard() {
 
 /* ---------- TROFEA ---------- */
 function viewTrophy() {
-  var x = xp(), r = rankOf(x), bs = BADGES(), got = bs.filter(function (b) { return b.got; }).length, done = byStatus('done');
+  var x = xp(), r = rankOf(x), bs = BADGES(), got = bs.filter(function (b) { return b.got; }).length, done = byStatus('done').filter(isBook), arts = byStatus('done').length - done.length;
   var avg = done.length ? Math.round(done.reduce(function (s, b) { return s + (b.pages || 0); }, 0) / done.length) : 0;
   var h = '<section class="card rank-card">' + ring(r.to ? Math.round((x - r.from) / (r.to - r.from) * 100) : 100, 'big', (r.i + 1)) +
     '<div class="txt"><div class="lvl">Ranga ' + (r.i + 1) + ' z ' + RANKS.length + '</div><h1>' + r.name + '</h1><p class="muted" style="margin:6px 0 0">' + r.desc + '</p>' +
     '<p style="margin:8px 0 0;font-weight:700">' + fmt(x) + ' XP' + (r.to ? ' · do rangi „' + r.next + '”: ' + fmt(r.to - x) : '') + '</p></div></section>';
-  h += '<div class="stats"><div class="stat"><b>' + done.length + '</b><span>przeczytanych</span></div><div class="stat"><b>' + fmt(totalPages()) + '</b><span>stron</span></div>' +
+  h += '<div class="stats"><div class="stat"><b>' + done.length + '</b><span>' + (arts ? 'książek (+' + arts + ' art.)' : 'przeczytanych') + '</span></div><div class="stat"><b>' + fmt(totalPages()) + '</b><span>stron</span></div>' +
     '<div class="stat"><b>' + bestStreak() + '</b><span>najdł. seria</span></div><div class="stat"><b>' + avg + '</b><span>śr. stron</span></div></div>';
   h += '<div class="sec"><h2>Odznaki</h2><span class="more">' + got + ' / ' + bs.length + '</span></div><div class="badges">' + bs.map(function (b) {
     return '<div class="bdg ' + (b.got ? '' : 'locked') + '" style="--h:' + b.hue + '"><div class="medal">' + (b.got ? b.icon : '🔒') + '</div><b>' + b.name + '</b><small>' + b.desc + '</small>' +
       (!b.got && b.need > 1 ? '<div class="prog">' + bar(b.v / b.need * 100) + '</div><small>' + fmt(Math.min(b.v, b.need)) + ' / ' + fmt(b.need) + '</small>' : '') + '</div>';
   }).join('') + '</div>';
-  h += '<div class="sec"><h2>Drabina rang</h2><span class="more">XP = strony + 60 za książkę + 30 za pozycję z list + 40 za odznakę</span></div><div class="ladder">' + RANKS.map(function (k, i) {
+  h += '<div class="sec"><h2>Drabina rang</h2><span class="more">XP = strony + 60 za książkę + 10 za artykuł + 30 za pozycję z list + 40 za odznakę</span></div><div class="ladder">' + RANKS.map(function (k, i) {
     return '<div class="' + (i === r.i ? 'on' : i < r.i ? 'got' : '') + '">' + (i < r.i ? '✓ ' : '') + k[1] + '<span>' + fmt(k[0]) + ' XP</span></div>';
   }).join('') + '</div>';
   h += sourcesCard();
   h += '<div class="sec"><h2>Ustawienia</h2></div><div class="card settings">' +
     '<label>Dzienny cel – po polsku (strony)<input type="number" min="1" max="500" id="setDay" value="' + S.settings.dayGoal + '"></label>' +
     '<label>Dzienny cel – w obcym języku (strony)<input type="number" min="1" max="500" id="setDayFx" value="' + (S.settings.dayGoalFx || 25) + '"></label>' +
+    '<label>Znaków na stronę A5 (artykuły)<input type="number" min="300" max="6000" id="setA5" value="' + a5Chars() + '"></label>' +
     '<label>Roczny cel (książki)<input type="number" min="1" max="500" id="setYear" value="' + S.settings.yearGoal + '"></label>' +
     '<label>Kalendarz lektur<input type="checkbox" id="setCal" class="switch"' + (S.settings.showCal ? ' checked' : '') + '></label>' +
     '<label>Motyw<select id="setTheme" style="width:150px"><option value="dark">Atrament</option><option value="light"' + (S.settings.theme === 'light' ? ' selected' : '') + '>Pergamin</option></select></label>' +
@@ -2484,19 +2703,24 @@ function applyCover(b) {
 }
 
 /* ---------- DODAWANIE ---------- */
-var addState = { mode: 'search', q: '', results: null, pre: null };
+var addState = { kind: 'book', mode: 'search', q: '', results: null, pre: null };
 function addSheet(mode) {
-  addState.mode = mode || 'search'; addState.pre = null;
+  addState.kind = 'book'; addState.mode = mode || 'search'; addState.pre = null;
   drawAdd();
 }
 function drawAdd() {
-  var a = addState, h = '<h2>Nowa książka</h2><div class="seg"><button data-mode="search" class="' + (a.mode === 'search' ? 'on' : '') + '">Wyszukaj</button><button data-mode="form" class="' + (a.mode === 'form' ? 'on' : '') + '">Wpisz ręcznie</button></div>';
+  var a = addState, h = '<h2>' + KIND[a.kind].add + '</h2><div class="seg seg3">' + ['book', 'audio', 'art'].map(function (k) {
+    return '<button data-kind="' + k + '" class="' + (a.kind === k ? 'on' : '') + '">' + (KIND[k].icon || '📖') + ' ' + KIND[k].name + '</button>'; }).join('') + '</div>';
+  var bindKinds = function (root) { $$('[data-kind]', root).forEach(function (b) { b.onclick = function () { stopScan(); addState.kind = b.dataset.kind; drawAdd(); }; }); };
+  if (a.kind === 'art') { var ar = openSheet(h + artFormHtml({})); pasteTarget = null; bindKinds(ar); return bindArt(ar); }
+  h += '<div class="seg"><button data-mode="search" class="' + (a.mode === 'search' ? 'on' : '') + '">Wyszukaj</button><button data-mode="form" class="' + (a.mode === 'form' ? 'on' : '') + '">Wpisz ręcznie</button></div>';
   if (a.mode === 'search') {
     h += '<form class="searchrow" id="addSearch"><div class="searchbox">' + ico('search') + '<input id="addQ" placeholder="Tytuł, autor albo ISBN" value="' + esc(a.q) + '" enterkeyhint="search" autocomplete="off"></div>' +
       (canScan() ? '<button type="button" class="icon-btn" id="btnScan" aria-label="Skanuj kod ISBN" style="background:var(--card);color:var(--ink);border:1px solid var(--line)">' + ico('barcode') + '</button>' : '') +
       '<button class="icon-btn" aria-label="Szukaj">' + ico('arrow') + '</button></form><div id="scanBox"></div><div class="results" id="addRes">' + resultsHtml() + '</div>';
   } else h += formHtml(a.pre || {});
   var root = openSheet(h);
+  bindKinds(root);
   root.querySelectorAll('[data-mode]').forEach(function (b) { b.onclick = function () { stopScan(); addState.mode = b.dataset.mode; if (b.dataset.mode === 'form' && !addState.pre) addState.pre = {}; drawAdd(); }; });
   if (a.mode === 'search') {
     $('#addSearch').onsubmit = function (e) { e.preventDefault(); runSearch($('#addQ').value); };
@@ -2556,15 +2780,18 @@ function runSearch(q) {
   searchBooks(q, show).then(function (r) { show(r, 0); });
 }
 function formHtml(p) {
+  var au = addState.kind === 'audio';
   return coverPickerHtml(p.title || p.cover ? { title: p.title || '', author: p.author || '', cover: p.cover || '' } : null) +
     '<form id="bookForm"><label class="field"><span>Tytuł</span><input name="title" required value="' + esc(p.title || '') + '"></label>' +
     '<label class="field"><span>Autor</span><input name="author" value="' + esc(p.author || '') + '"></label>' +
     '<div class="two"><label class="field"><span>Rok wydania</span><input name="year" inputmode="numeric" value="' + esc(p.year || '') + '"></label>' +
-    '<label class="field"><span>Liczba stron</span><input name="pages" type="number" min="1" inputmode="numeric" value="' + esc(p.pages || '') + '"></label></div>' +
+    '<label class="field"><span>' + (au ? 'Strony (wersja papierowa)' : 'Liczba stron') + '</span><input name="pages" type="number" min="1"' + (au ? ' required' : '') + ' inputmode="numeric" value="' + esc(p.pages || '') + '"></label></div>' +
+    (au ? '<div class="field"><span>Czas trwania audiobooka</span>' + timeInputs('fDur', 0) + '</div>' : '') +
     '<div class="two"><label class="field"><span>Język książki</span><select name="lang">' + langOptions(p.lang || 'pl') + '</select></label>' +
-    '<label class="field"><span>Status</span><select name="status"><option value="reading">Czytam teraz</option><option value="done">Już przeczytana</option><option value="want">Na później</option></select></label></div>' +
+    '<label class="field"><span>Status</span><select name="status"><option value="reading">' + (au ? 'Słucham teraz' : 'Czytam teraz') + '</option><option value="done">' + (au ? 'Już wysłuchany' : 'Już przeczytana') + '</option><option value="want">Na później</option></select></label></div>' +
     '<div class="two"><label class="field" id="fStart"><span>Początek</span><input type="date" name="start" value="' + today() + '"></label>' +
-    '<label class="field" id="fCur"><span>Jestem na stronie</span><input type="number" min="0" name="cur" value="0"></label>' +
+    (au ? '<div class="field" id="fCur"><span>Już wysłuchane</span>' + timeInputs('fHeard', 0) + '</div>'
+      : '<label class="field" id="fCur"><span>Jestem na stronie</span><input type="number" min="0" name="cur" value="0"></label>') +
     '<label class="field" id="fEnd" hidden><span>Koniec</span><input type="date" name="end" value="' + today() + '"></label></div>' +
     '<input type="hidden" name="isbn" value="' + esc(p.isbn || '') + '"><button class="pill" style="width:100%;margin-top:6px">' + ico('plus') + 'Dodaj na półkę</button></form>';
 }
@@ -2578,14 +2805,16 @@ function bindForm(root, _) {
   f.title.oninput = f.author.oninput = function () { if (!pickedCover) pickerShow(''); };
   f.onsubmit = function (e) {
     e.preventDefault();
-    var pages = +f.pages.value || 0, st = f.status.value;
-    var b = newBook({ title: f.title.value.trim(), author: f.author.value.trim(), year: f.year.value.trim(), pages: pages, status: st, lang: f.lang.value,
-      start: st === 'want' ? '' : f.start.value || today(), end: st === 'done' ? f.end.value || today() : '', isbn: f.isbn.value });
-    if (st === 'reading' && +f.cur.value) { b.cur = Math.min(pages || 1e9, +f.cur.value); }
+    var pages = +f.pages.value || 0, st = f.status.value, au = addState.kind === 'audio', mins = au ? readTime(root, 'fDur') : 0;
+    if (au && !mins) { toast('🎧', 'Podaj czas trwania audiobooka'); $('#fDurH', root).focus(); return; }
+    var b = newBook(Object.assign({ title: f.title.value.trim(), author: f.author.value.trim(), year: f.year.value.trim(), pages: pages, status: st, lang: f.lang.value,
+      start: st === 'want' ? '' : f.start.value || today(), end: st === 'done' ? f.end.value || today() : '', isbn: f.isbn.value }, au ? { kind: 'audio', mins: mins, curMin: st === 'done' ? mins : 0 } : {}));
+    if (au && st === 'reading') { b.curMin = Math.min(mins - 1, readTime(root, 'fHeard')); b.cur = audioPage(b, b.curMin); }
+    if (!au && st === 'reading' && +f.cur.value) { b.cur = Math.min(pages || 1e9, +f.cur.value); }
     if (st === 'done' && !pages) b.cur = 0;
     applyCover(b); save();
     closeSheet(); buzz([15, 30, 15]);
-    if (st === 'done') { confetti(60); toast('📜', 'Dodano do przeczytanych', esc(b.title) + ' · ' + niceDate(b.end)); }
+    if (st === 'done') { confetti(60); toast(au ? '🎧' : '📜', au ? 'Dodano do wysłuchanych' : 'Dodano do przeczytanych', esc(b.title) + ' · ' + niceDate(b.end)); }
     else toast(st === 'want' ? '🔖' : '📖', st === 'want' ? 'Odłożone na później' : 'Na pulpicie!', esc(b.title));
     if (!b.cover || !b.pages) enrichBook(b).then(function (ch) { if (ch) { if (b.status === 'done') { b.cur = b.pages; save(); } render(); } });
     afterChange();
@@ -2596,18 +2825,25 @@ function bindForm(root, _) {
 /* ---------- SZCZEGÓŁY ---------- */
 function detailSheet(id) {
   var b = book(id); if (!b) return;
-  var src = b.src ? CATS[b.src.list] : null, lbl = { reading: 'czytam', done: 'przeczytana', want: 'na później' };
+  var src = b.src ? CATS[b.src.list] : null, k = kindOf(b), au = k === 'audio' && b.mins && b.pages;
   var h = '<div class="detail-top">' + coverHtml(b) + '<div><h2>' + esc(b.title) + '</h2><div class="au">' + esc(b.author) + (b.year ? ' · ' + esc(b.year) : '') + '</div>' +
-    '<div class="src"><span class="badge-s ' + b.status + '" id="dStatus">' + lbl[b.status] + '</span>' +
+    '<div class="src"><span class="badge-s ' + b.status + '" id="dStatus">' + stLabel(b) + '</span>' +
+    (k !== 'book' ? '<span class="badge-s want">' + KIND[k].icon + ' ' + KIND[k].name + (b.mins ? ' · ' + fmtMin(b.mins) : '') + '</span>' : '') +
     (isForeign(b) ? '<span class="badge-s want">🌍 ' + langName(b.lang) + ' · cel ' + goalFor(b) + ' s.</span>' : '') + (src ? '<span class="badge-s want" style="color:var(--gold);background:color-mix(in srgb,var(--gold) 18%,transparent)">' + src.name + '</span>' : '') + '</div></div></div>';
+  if (k === 'art') h += '<div class="art-count"><div><b>' + fmt(b.chars) + '</b><span>znaków ze spacjami</span></div>' + (b.solid ? '<div><b>' + fmt(b.solid) + '</b><span>znaków bez spacji</span></div>' : '') +
+    '<div class="main"><b>' + a5Txt(b.chars, b.per) + '</b><span>stron A5 (po ' + fmt(b.per || a5Chars()) + ' zn.)</span></div></div>' +
+    (safeUrl(b.url) ? '<a class="pill ghost" style="width:100%;margin-bottom:12px;text-decoration:none" href="' + esc(safeUrl(b.url)) + '" target="_blank" rel="noopener noreferrer">Otwórz artykuł ' + ico('arrow') + '</a>' : '');
   h += '<div class="card prog-card" style="padding:16px">' + '<div id="dRing">' + ring(pct(b), 'big') + '</div><div class="ctl">' +
-    (b.pages ? '<div class="pgin"><input id="dPage" type="number" inputmode="numeric" min="0" max="' + b.pages + '" value="' + b.cur + '"><span>/ ' + b.pages + ' stron</span></div>' +
+    (au ? timeInputs('dT', b.curMin || 0) + '<p class="muted" style="margin:6px 0 8px;font-size:12.5px">z ' + fmtMin(b.mins) + ' · <span id="dEq">≈ str. ' + b.cur + ' z ' + b.pages + '</span></p>' +
+      '<input type="range" id="dRange" min="0" max="' + b.mins + '" value="' + (b.curMin || 0) + '">' +
+      '<div class="quick" style="grid-template-columns:repeat(4,1fr);margin-top:10px"><button data-dmin="5">+5′</button><button data-dmin="15">+15′</button><button data-dmin="30">+30′</button><button data-dmin="60">+60′</button></div>'
+      : b.pages ? '<div class="pgin"><input id="dPage" type="number" inputmode="numeric" min="0" max="' + b.pages + '" value="' + b.cur + '"><span>/ ' + b.pages + ' stron</span></div>' +
       '<input type="range" id="dRange" min="0" max="' + b.pages + '" value="' + b.cur + '">' +
       '<div class="quick" style="grid-template-columns:repeat(4,1fr);margin-top:10px"><button data-dadd="1">+1</button><button data-dadd="10">+10</button><button data-dadd="25">+25</button><button data-dadd="50">+50</button></div>'
       : '<p class="muted" style="margin:0 0 8px">Podaj liczbę stron, żeby śledzić postęp.</p><div class="pgin"><input id="dPagesSet" type="number" min="1" placeholder="np. 320"><button class="pill sm" id="dPagesOk">Zapisz</button></div>') +
     '</div></div>';
-  h += '<div class="btnrow">' + (b.status !== 'done' ? '<button class="pill gold" id="dFinish">' + ico('check') + 'Ukończona</button>' : '') +
-    (b.status === 'want' ? '<button class="pill" id="dStart">Zaczynam czytać</button>' : '') +
+  h += '<div class="btnrow">' + (b.status !== 'done' ? '<button class="pill gold" id="dFinish">' + ico('check') + { book: 'Ukończona', audio: 'Wysłuchany', art: 'Przeczytany' }[k] + '</button>' : '') +
+    (b.status === 'want' ? '<button class="pill" id="dStart">' + (k === 'audio' ? 'Zaczynam słuchać' : 'Zaczynam czytać') + '</button>' : '') +
     (b.status === 'reading' ? '<button class="pill ghost" id="dLater">Na później</button>' : '') + '</div>';
   h += '<div class="sec" style="margin-top:18px"><h2>Ocena i notatki</h2></div><div class="stars" id="dStars">' + [1, 2, 3, 4, 5].map(function (n) { return '<button data-n="' + n + '" class="' + (b.rating >= n ? 'on' : '') + '">' + ico('star') + '</button>'; }).join('') + '</div>' +
     '<label class="field" style="margin-top:10px"><textarea id="dNotes" placeholder="Cytaty, myśli, kontekst historyczny…">' + esc(b.notes) + '</textarea></label>';
@@ -2619,25 +2855,39 @@ function detailSheet(id) {
   }
   h += '<details style="margin-top:18px"><summary class="pill ghost" style="width:100%;list-style:none">Edytuj dane i okładkę</summary><div style="margin-top:14px">' + coverPickerHtml(b) +
     '<label class="field"><span>Tytuł</span><input id="eTitle" value="' + esc(b.title) + '"></label><label class="field"><span>Autor</span><input id="eAuthor" value="' + esc(b.author) + '"></label>' +
-    '<div class="three"><label class="field"><span>Rok</span><input id="eYear" value="' + esc(b.year) + '"></label><label class="field"><span>Strony</span><input id="ePages" type="number" min="1" value="' + (b.pages || '') + '"></label>' +
+    (k === 'art' ? '<div class="two"><label class="field"><span>Znaki ze spacjami</span><input id="eChars" type="number" min="1" value="' + b.chars + '"></label><label class="field"><span>Link</span><input id="eUrl" value="' + esc(b.url || '') + '"></label></div>'
+      : '<div class="two"><label class="field"><span>Forma</span><select id="eKind"><option value="book">Książka</option><option value="audio"' + (k === 'audio' ? ' selected' : '') + '>Audiobook</option></select></label>' +
+        '<div class="field" id="eDurBox"' + (k === 'audio' ? '' : ' hidden') + '><span>Czas trwania</span>' + timeInputs('eDur', b.mins || 0) + '</div></div>') +
+    '<div class="three"' + (k === 'art' ? ' hidden' : '') + '><label class="field"><span>Rok</span><input id="eYear" value="' + esc(b.year) + '"></label><label class="field"><span>Strony</span><input id="ePages" type="number" min="1" value="' + (b.pages || '') + '"></label>' +
     '<label class="field"><span>ISBN</span><input id="eIsbn" value="' + esc(b.isbn) + '"></label></div>' +
-    '<label class="field"><span>Język książki</span><select id="eLang">' + langOptions(b.lang || 'pl') + '</select></label>' +
-    '<div class="btnrow"><button class="pill" id="eSave">Zapisz zmiany</button><button class="pill ghost" id="eFind">Znajdź okładkę</button><button class="pill ghost" id="eDel" style="color:var(--rose)">' + ico('trash') + 'Usuń</button></div></div></details>';
+    '<label class="field"><span>Język</span><select id="eLang">' + langOptions(b.lang || 'pl') + '</select></label>' +
+    '<div class="btnrow"><button class="pill" id="eSave">Zapisz zmiany</button><button class="pill ghost" id="eFind"' + (k === 'art' ? ' hidden' : '') + '>Znajdź okładkę</button><button class="pill ghost" id="eDel" style="color:var(--rose)">' + ico('trash') + 'Usuń</button></div></div></details>';
   var root = openSheet(h, function () { render(); });
   bindDetail(root, b);
 }
 function bindDetail(root, b) {
-  var upd = function (page, ev) {
-    var res = setProgress(b, page);
-    if (!res.delta) return;
+  var au = kindOf(b) === 'audio' && b.mins && b.pages;
+  var upd = function (val, ev) {
+    var res = au ? setMinutes(b, val) : setProgress(b, val);
+    if (!res.delta && !res.mins) { if (au) showTime(); return; }
     var c = $('#dRing .v', root), r = 54, C = 2 * Math.PI * r;
     c.style.strokeDashoffset = C * (1 - pct(b) / 100); $('#dRing span', root).textContent = pct(b) + '%';
     $('#dRing', root).classList.remove('pop'); void $('#dRing', root).offsetWidth; $('#dRing', root).classList.add('pop');
+    if (au) showTime();
     if ($('#dPage', root)) { $('#dPage', root).value = b.cur; $('#dRange', root).value = b.cur; }
     if (res.finished) closeSheet();
     celebrateProgress(b, res, ev);
   };
-  if (b.pages) {
+  function showTime() {
+    $('#dTH', root).value = Math.floor((b.curMin || 0) / 60); $('#dTM', root).value = (b.curMin || 0) % 60; $('#dRange', root).value = b.curMin || 0;
+    $('#dEq', root).textContent = '≈ str. ' + b.cur + ' z ' + b.pages;
+  }
+  if (au) {
+    $('#dTH', root).onchange = $('#dTM', root).onchange = function (e) { upd(readTime(root, 'dT'), e); };
+    $('#dRange', root).onchange = function (e) { upd(+this.value, e); };
+    $('#dRange', root).oninput = function () { $('#dTH', root).value = Math.floor(this.value / 60); $('#dTM', root).value = this.value % 60; };
+    $$('[data-dmin]', root).forEach(function (x) { x.onclick = function (e) { upd((b.curMin || 0) + +x.dataset.dmin, e); }; });
+  } else if (b.pages) {
     $('#dPage', root).onchange = function (e) { upd(+this.value, e); };
     $('#dRange', root).onchange = function (e) { upd(+this.value, e); };
     $('#dRange', root).oninput = function () { $('#dPage', root).value = this.value; };
@@ -2661,10 +2911,23 @@ function bindDetail(root, b) {
   $('#dStartD', root).onchange = function () { b.start = this.value; save(); };
   var ed = $('#dEndD', root); if (ed) ed.onchange = function () { if (this.value) { b.end = this.value; save(); toast('📅', 'Data ukończenia: ' + niceDate(b.end)); } };
   bindCoverPicker(root, function () { return { title: $('#eTitle', root).value, author: $('#eAuthor', root).value }; }, function () { applyCover(b); save(); });
+  var ek = $('#eKind', root); if (ek) ek.onchange = function () { $('#eDurBox', root).hidden = ek.value !== 'audio'; };
   $('#eSave', root).onclick = function () {
+    var toAudio = ek && ek.value === 'audio', dur = toAudio ? readTime(root, 'eDur') : 0;
+    if (toAudio && (!dur || !(+$('#ePages', root).value))) { toast('🎧', 'Audiobook potrzebuje czasu i liczby stron', 'Strony podaj z wersji papierowej.'); return; }
     b.title = $('#eTitle', root).value.trim() || b.title; b.author = $('#eAuthor', root).value.trim(); b.year = $('#eYear', root).value.trim(); b.isbn = $('#eIsbn', root).value.trim(); b.lang = $('#eLang', root).value;
     var p = +$('#ePages', root).value || 0;
+    if (b.kind === 'art') {
+      b.url = safeUrl($('#eUrl', root).value); var ch = Math.max(1, Math.round(+$('#eChars', root).value || b.chars));
+      if (ch !== b.chars) { b.chars = ch; b.solid = 0; }
+      p = a5Round(b.chars, b.per);
+    }
     if (p !== b.pages) { b.pages = p; if (b.status === 'done') b.cur = p; else b.cur = Math.min(b.cur, p); }
+    if (toAudio) {
+      var share = b.mins ? (b.curMin || 0) / b.mins : b.cur / b.pages;
+      if (dur !== b.mins) b.curMin = b.kind === 'audio' ? Math.min(b.curMin || 0, dur - 1) : Math.min(dur - 1, Math.round(share * dur));
+      b.kind = 'audio'; b.mins = dur; if (b.status === 'done') b.curMin = dur; b.cur = audioPage(b, b.curMin);
+    } else if (b.kind === 'audio') { delete b.kind; delete b.mins; delete b.curMin; }
     applyCover(b); save(); toast('✔️', 'Zapisano'); detailSheet(b.id);
   };
   $('#eFind', root).onclick = function () {
@@ -2795,15 +3058,16 @@ document.addEventListener('click', function (e) {
   var t = e.target, el;
   if ((el = t.closest('[data-close]'))) return closeSheet();
   if ((el = t.closest('[data-go]'))) return go(el.dataset.go);
-  if ((el = t.closest('[data-add]'))) {
+  if ((el = t.closest('[data-add],[data-addmin]'))) {
     var b = book(el.closest('[data-id]').dataset.id);
-    var res = setProgress(b, b.cur + +el.dataset.add);
+    var res = el.dataset.addmin ? setMinutes(b, (b.curMin || 0) + +el.dataset.addmin) : setProgress(b, b.cur + +el.dataset.add);
+    if (res.mins && !res.delta) floater('+' + res.mins + ' min', e.clientX, e.clientY);
     celebrateProgress(b, res, e);
     if (!res.finished) {
       var card = el.closest('.now'), p = pct(b);
       var c = $('.ring .v', card), C = 2 * Math.PI * 25;
       c.style.strokeDashoffset = C * (1 - p / 100); $('.ring span', card).textContent = p + '%';
-      $('.ring-wrap small', card).innerHTML = 'strona <b>' + b.cur + '</b><br>z ' + b.pages;
+      $('.ring-wrap small', card).innerHTML = nowSmall(b);
       card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
       clearTimeout(go.t); go.t = setTimeout(function () { if (V.tab === 'shelf' && $('#sheet').hidden) { var x = scrollX, r = $('.reel'), sl = r && r.scrollLeft; render(); if ($('.reel')) $('.reel').scrollLeft = sl; } }, 1600);
     }
@@ -2893,6 +3157,7 @@ document.addEventListener('change', function (e) {
   var t = e.target;
   if (t.id === 'setDay') { S.settings.dayGoal = Math.max(1, +t.value || 20); save(); toast('🎯', 'Dzienny cel: ' + S.settings.dayGoal + ' stron'); }
   if (t.id === 'setDayFx') { S.settings.dayGoalFx = Math.max(1, +t.value || 25); save(); toast('🌍', 'Cel dla książek obcojęzycznych: ' + S.settings.dayGoalFx + ' stron'); }
+  if (t.id === 'setA5') { S.settings.a5 = Math.max(300, Math.min(6000, +t.value || 1800)); t.value = S.settings.a5; save(); toast('📰', 'Strona A5 = ' + fmt(S.settings.a5) + ' znaków', 'Dotyczy nowo dodawanych artykułów.'); }
   if (t.id === 'setYear') { S.settings.yearGoal = Math.max(1, +t.value || 24); save(); toast('🎯', 'Roczny cel: ' + S.settings.yearGoal + ' książek'); }
   if (t.id === 'setTheme') { S.settings.theme = t.value; save(); applyTheme(); }
   if (t.id === 'setCal') {

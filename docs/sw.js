@@ -1,5 +1,5 @@
 /* Service worker: praca offline (aplikacja, czcionki, obejrzane okładki) */
-var VERSION = '203244b085';
+var VERSION = 'eb6364a4d1';
 var CORE = 'exlibris-core-' + VERSION;
 var FONTS = 'exlibris-fonts-v1';
 var COVERS = 'exlibris-covers-v1';

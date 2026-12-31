@@ -10,15 +10,16 @@ document.addEventListener('click', function (e) {
   var t = e.target, el;
   if ((el = t.closest('[data-close]'))) return closeSheet();
   if ((el = t.closest('[data-go]'))) return go(el.dataset.go);
-  if ((el = t.closest('[data-add]'))) {
+  if ((el = t.closest('[data-add],[data-addmin]'))) {
     var b = book(el.closest('[data-id]').dataset.id);
-    var res = setProgress(b, b.cur + +el.dataset.add);
+    var res = el.dataset.addmin ? setMinutes(b, (b.curMin || 0) + +el.dataset.addmin) : setProgress(b, b.cur + +el.dataset.add);
+    if (res.mins && !res.delta) floater('+' + res.mins + ' min', e.clientX, e.clientY);
     celebrateProgress(b, res, e);
     if (!res.finished) {
       var card = el.closest('.now'), p = pct(b);
       var c = $('.ring .v', card), C = 2 * Math.PI * 25;
       c.style.strokeDashoffset = C * (1 - p / 100); $('.ring span', card).textContent = p + '%';
-      $('.ring-wrap small', card).innerHTML = 'strona <b>' + b.cur + '</b><br>z ' + b.pages;
+      $('.ring-wrap small', card).innerHTML = nowSmall(b);
       card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
       clearTimeout(go.t); go.t = setTimeout(function () { if (V.tab === 'shelf' && $('#sheet').hidden) { var x = scrollX, r = $('.reel'), sl = r && r.scrollLeft; render(); if ($('.reel')) $('.reel').scrollLeft = sl; } }, 1600);
     }
@@ -108,6 +109,7 @@ document.addEventListener('change', function (e) {
   var t = e.target;
   if (t.id === 'setDay') { S.settings.dayGoal = Math.max(1, +t.value || 20); save(); toast('🎯', 'Dzienny cel: ' + S.settings.dayGoal + ' stron'); }
   if (t.id === 'setDayFx') { S.settings.dayGoalFx = Math.max(1, +t.value || 25); save(); toast('🌍', 'Cel dla książek obcojęzycznych: ' + S.settings.dayGoalFx + ' stron'); }
+  if (t.id === 'setA5') { S.settings.a5 = Math.max(300, Math.min(6000, +t.value || 1800)); t.value = S.settings.a5; save(); toast('📰', 'Strona A5 = ' + fmt(S.settings.a5) + ' znaków', 'Dotyczy nowo dodawanych artykułów.'); }
   if (t.id === 'setYear') { S.settings.yearGoal = Math.max(1, +t.value || 24); save(); toast('🎯', 'Roczny cel: ' + S.settings.yearGoal + ' książek'); }
   if (t.id === 'setTheme') { S.settings.theme = t.value; save(); applyTheme(); }
   if (t.id === 'setCal') {

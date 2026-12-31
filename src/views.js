@@ -34,7 +34,7 @@ function viewShelf() {
   var yearDone = finished().filter(function (b) { return b.end.slice(0, 4) === y; }).length;
   var monday = (function () { var d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); })();
   var weekPages = pagesInRange(monday, today()), todayP = pagesOn(today()), g = S.settings.dayGoal || 20;
-  var sub = reading.length ? 'Na pulpicie ' + reading.length + ' ' + plural(reading.length, 'książka', 'książki', 'książek') + '. ' + (st ? 'Seria trwa – nie przerywaj jej dziś.' : 'Zacznij serię: kilka stron dziennie wystarczy.')
+  var sub = reading.length ? 'Na pulpicie ' + reading.length + ' ' + plural(reading.length, 'pozycja', 'pozycje', 'pozycji') + '. ' + (st ? 'Seria trwa – nie przerywaj jej dziś.' : 'Zacznij serię: kilka stron dziennie wystarczy.')
     : 'Twoja półka czeka. Dodaj książkę albo wybierz coś z Kanonu Europy lub z Czarnego.';
   var h = '<section class="card hero">' + BUST + '<h1>' + greeting() + '</h1><p class="sub">' + sub + '</p>' +
     '<div class="xp"><div class="xp-row"><span>' + r.name + '</span><b>' + fmt(x) + (r.to ? ' / ' + fmt(r.to) : '') + ' XP</b></div>' +
@@ -50,9 +50,9 @@ function viewShelf() {
     h += '<div class="reel">' + reading.map(function (b) {
       var p = pct(b);
       return '<article class="card now" data-id="' + b.id + '"><div class="now-top" data-open="' + b.id + '">' + coverHtml(b) +
-        '<div class="now-info"><h3>' + esc(b.title) + '</h3><div class="au">' + esc(b.author) + (isForeign(b) ? ' · 🌍 ' + langName(b.lang) : '') + '</div>' +
-        '<div class="ring-wrap">' + ring(p) + '<small>' + (b.pages ? 'strona <b>' + b.cur + '</b><br>z ' + b.pages : 'brak liczby stron') + '</small></div></div></div>' +
-        (b.pages ? '<div class="quick"><button data-add="5">+5</button><button data-add="10">+10</button><button data-add="25">+25</button><button class="page" data-open="' + b.id + '">Strona…</button></div>'
+        '<div class="now-info"><h3>' + kindIcon(b) + esc(b.title) + '</h3><div class="au">' + esc(b.author) + (isForeign(b) ? ' · 🌍 ' + langName(b.lang) : '') + '</div>' +
+        '<div class="ring-wrap">' + ring(p) + '<small>' + nowSmall(b) + '</small></div></div></div>' +
+        (b.pages ? '<div class="quick">' + quickBtns(b) + '</div>'
           : '<button class="pill gold" data-open="' + b.id + '">Podaj liczbę stron</button>') + '</article>';
     }).join('') + '</div>';
   } else h += '<div class="empty"><b>Pusty pulpit</b>Kliknij <b style="display:inline;font-size:inherit;color:var(--sage)">+</b>, by dodać książkę, albo zajrzyj do zakładek Kanon i Czarne.</div>';
@@ -74,9 +74,9 @@ function viewShelf() {
 
   h += '<div class="sec"><h2>Biblioteka</h2><span class="more">' + S.books.length + ' ' + plural(S.books.length, 'pozycja', 'pozycje', 'pozycji') + '</span></div>';
   if (S.books.length) {
-    var cnt = function (s) { return s === 'all' ? S.books.length : byStatus(s).length; };
+    var cnt = function (s) { return S.books.filter(function (b) { return libMatch(b, s); }).length; };
     h += '<div class="searchbox">' + ico('search') + '<input id="libQ" placeholder="Szukaj w bibliotece" value="' + esc(V.libQ) + '"></div>' +
-      '<div class="chips" style="margin-top:10px">' + [['all', 'Wszystkie'], ['reading', 'Czytam'], ['done', 'Przeczytane'], ['want', 'Na później']].map(function (c) {
+      '<div class="chips" style="margin-top:10px">' + [['all', 'Wszystkie'], ['reading', 'Czytam'], ['done', 'Przeczytane'], ['want', 'Na później'], ['audio', '🎧 Audiobooki'], ['art', '📰 Artykuły']].filter(function (c) { return c[0] !== 'audio' && c[0] !== 'art' || cnt(c[0]) || V.libFilter === c[0]; }).map(function (c) {
         return '<button class="chip ' + (V.libFilter === c[0] ? 'on' : '') + '" data-lib="' + c[0] + '">' + c[1] + '<span class="n">' + cnt(c[0]) + '</span></button>';
       }).join('') + '</div><div class="list" id="libList">' + libRows() + '</div>';
   }
@@ -91,15 +91,15 @@ function weekStrip() {
   }
   return out + '</div>';
 }
+function libMatch(b, f) { return f === 'all' || b.status === f || b.kind === f; }
 function libRows() {
   var q = norm(V.libQ), order = { reading: 0, want: 1, done: 2 };
-  var list = S.books.filter(function (b) { return (V.libFilter === 'all' || b.status === V.libFilter) && (!q || norm(b.title + ' ' + b.author).indexOf(q) >= 0); });
+  var list = S.books.filter(function (b) { return libMatch(b, V.libFilter) && (!q || norm(b.title + ' ' + b.author).indexOf(q) >= 0); });
   list.sort(function (a, b) { return order[a.status] - order[b.status] || (b.end || b.added || '').localeCompare(a.end || a.added || ''); });
   if (!list.length) return '<div class="empty">Nic tu nie ma.</div>';
-  var lbl = { reading: 'czytam', done: 'przeczytana', want: 'na później' };
   return list.map(function (b) {
-    return '<div class="row" data-open="' + b.id + '">' + coverHtml(b) + '<div class="mid"><b>' + esc(b.title) + '</b><small>' + esc(b.author) + (b.pages ? ' · ' + b.pages + ' s.' : '') + '</small>' +
-      (b.status === 'reading' ? bar(pct(b)) : '') + '</div><div class="end"><span class="badge-s ' + b.status + '">' + (b.status === 'done' ? ico('check') : '') + lbl[b.status] + '</span>' +
+    return '<div class="row" data-open="' + b.id + '">' + coverHtml(b) + '<div class="mid"><b>' + kindIcon(b) + esc(b.title) + '</b><small>' + esc(b.author) + (b.mins ? ' · ' + fmtMin(b.mins) : '') + (b.chars ? ' · ' + fmt(b.chars) + ' zn.' : '') + (b.pages ? ' · ' + b.pages + ' s.' : '') + '</small>' +
+      (b.status === 'reading' ? bar(pct(b)) : '') + '</div><div class="end"><span class="badge-s ' + b.status + '">' + (b.status === 'done' ? ico('check') : '') + stLabel(b) + '</span>' +
       (b.status === 'done' && b.end ? '<div style="margin-top:4px">' + niceDate(b.end) + '</div>' : b.status === 'reading' ? '<div style="margin-top:4px">' + pct(b) + '%</div>' : '') + '</div></div>';
   }).join('');
 }
@@ -267,24 +267,25 @@ function sourcesCard() {
 
 /* ---------- TROFEA ---------- */
 function viewTrophy() {
-  var x = xp(), r = rankOf(x), bs = BADGES(), got = bs.filter(function (b) { return b.got; }).length, done = byStatus('done');
+  var x = xp(), r = rankOf(x), bs = BADGES(), got = bs.filter(function (b) { return b.got; }).length, done = byStatus('done').filter(isBook), arts = byStatus('done').length - done.length;
   var avg = done.length ? Math.round(done.reduce(function (s, b) { return s + (b.pages || 0); }, 0) / done.length) : 0;
   var h = '<section class="card rank-card">' + ring(r.to ? Math.round((x - r.from) / (r.to - r.from) * 100) : 100, 'big', (r.i + 1)) +
     '<div class="txt"><div class="lvl">Ranga ' + (r.i + 1) + ' z ' + RANKS.length + '</div><h1>' + r.name + '</h1><p class="muted" style="margin:6px 0 0">' + r.desc + '</p>' +
     '<p style="margin:8px 0 0;font-weight:700">' + fmt(x) + ' XP' + (r.to ? ' · do rangi „' + r.next + '”: ' + fmt(r.to - x) : '') + '</p></div></section>';
-  h += '<div class="stats"><div class="stat"><b>' + done.length + '</b><span>przeczytanych</span></div><div class="stat"><b>' + fmt(totalPages()) + '</b><span>stron</span></div>' +
+  h += '<div class="stats"><div class="stat"><b>' + done.length + '</b><span>' + (arts ? 'książek (+' + arts + ' art.)' : 'przeczytanych') + '</span></div><div class="stat"><b>' + fmt(totalPages()) + '</b><span>stron</span></div>' +
     '<div class="stat"><b>' + bestStreak() + '</b><span>najdł. seria</span></div><div class="stat"><b>' + avg + '</b><span>śr. stron</span></div></div>';
   h += '<div class="sec"><h2>Odznaki</h2><span class="more">' + got + ' / ' + bs.length + '</span></div><div class="badges">' + bs.map(function (b) {
     return '<div class="bdg ' + (b.got ? '' : 'locked') + '" style="--h:' + b.hue + '"><div class="medal">' + (b.got ? b.icon : '🔒') + '</div><b>' + b.name + '</b><small>' + b.desc + '</small>' +
       (!b.got && b.need > 1 ? '<div class="prog">' + bar(b.v / b.need * 100) + '</div><small>' + fmt(Math.min(b.v, b.need)) + ' / ' + fmt(b.need) + '</small>' : '') + '</div>';
   }).join('') + '</div>';
-  h += '<div class="sec"><h2>Drabina rang</h2><span class="more">XP = strony + 60 za książkę + 30 za pozycję z list + 40 za odznakę</span></div><div class="ladder">' + RANKS.map(function (k, i) {
+  h += '<div class="sec"><h2>Drabina rang</h2><span class="more">XP = strony + 60 za książkę + 10 za artykuł + 30 za pozycję z list + 40 za odznakę</span></div><div class="ladder">' + RANKS.map(function (k, i) {
     return '<div class="' + (i === r.i ? 'on' : i < r.i ? 'got' : '') + '">' + (i < r.i ? '✓ ' : '') + k[1] + '<span>' + fmt(k[0]) + ' XP</span></div>';
   }).join('') + '</div>';
   h += sourcesCard();
   h += '<div class="sec"><h2>Ustawienia</h2></div><div class="card settings">' +
     '<label>Dzienny cel – po polsku (strony)<input type="number" min="1" max="500" id="setDay" value="' + S.settings.dayGoal + '"></label>' +
     '<label>Dzienny cel – w obcym języku (strony)<input type="number" min="1" max="500" id="setDayFx" value="' + (S.settings.dayGoalFx || 25) + '"></label>' +
+    '<label>Znaków na stronę A5 (artykuły)<input type="number" min="300" max="6000" id="setA5" value="' + a5Chars() + '"></label>' +
     '<label>Roczny cel (książki)<input type="number" min="1" max="500" id="setYear" value="' + S.settings.yearGoal + '"></label>' +
     '<label>Kalendarz lektur<input type="checkbox" id="setCal" class="switch"' + (S.settings.showCal ? ' checked' : '') + '></label>' +
     '<label>Motyw<select id="setTheme" style="width:150px"><option value="dark">Atrament</option><option value="light"' + (S.settings.theme === 'light' ? ' selected' : '') + '>Pergamin</option></select></label>' +

@@ -3,7 +3,7 @@ var KEY = 'exlibris.v1';
 var S = load();
 
 function blank() {
-  return { books: [], settings: { theme: 'dark', dayGoal: 20, dayGoalFx: 25, yearGoal: 24, showCal: false }, seenBadges: [], rank: 0 };
+  return { books: [], settings: { theme: 'dark', dayGoal: 20, dayGoalFx: 25, yearGoal: 24, showCal: false, a5: 1800 }, seenBadges: [], rank: 0 };
 }
 function load() {
   try {
@@ -36,14 +36,18 @@ function book(id) { for (var i = 0; i < S.books.length; i++) if (S.books[i].id =
 function newBook(o) {
   var b = Object.assign({ id: uid(), title: '', author: '', year: '', pages: 0, cur: 0, status: 'reading', start: today(), end: '',
     cover: '', isbn: '', rating: 0, notes: '', src: null, log: [], added: today(), lang: 'pl' }, o);
-  if (b.status === 'done') { b.cur = b.pages; b.end = b.end || today(); }
+  if (b.status === 'done') { b.cur = b.pages; b.end = b.end || today(); if (b.mins) b.curMin = b.mins; }
   S.books.unshift(b); save();
   return b;
 }
-function pct(b) { return b.pages ? Math.min(100, Math.round(b.cur / b.pages * 100)) : 0; }
+function isBook(b) { return b.kind !== 'art'; } // artykuły dokładają strony, ale nie liczą się jako książki
+function pct(b) {
+  if (b.kind === 'audio' && b.mins) return Math.min(100, Math.round((b.curMin || 0) / b.mins * 100));
+  return b.pages ? Math.min(100, Math.round(b.cur / b.pages * 100)) : 0;
+}
 function byStatus(st) { return S.books.filter(function (b) { return b.status === st; }); }
 function finished() {
-  return byStatus('done').filter(function (b) { return b.end; }).sort(function (a, b) { return a.end < b.end ? 1 : -1; });
+  return byStatus('done').filter(function (b) { return b.end && isBook(b); }).sort(function (a, b) { return a.end < b.end ? 1 : -1; });
 }
 function srcBook(list, key) {
   for (var i = 0; i < S.books.length; i++) { var s = S.books[i].src; if (s && s.list === list && s.key === key) return S.books[i]; }
@@ -72,6 +76,7 @@ function finishBook(b, date) {
     if (last && last.d === d) last.p += delta; else b.log.push({ d: d, p: delta });
     b.cur = b.pages;
   }
+  if (b.mins) b.curMin = b.mins;
   b.status = 'done'; b.end = date || today(); if (!b.start) b.start = b.end;
   save();
 }
@@ -140,9 +145,10 @@ var RANKS = [
   [34000, 'Encyklopedysta', 'Diderot podpisałby się pod tobą.'],
   [50000, 'Strażnik Aleksandrii', 'Biblioteka przetrwała dzięki tobie.']
 ];
+function doneXp(b) { return isBook(b) ? 60 + (b.src ? 30 : 0) : 10; }
 function xp() {
   var x = totalPages();
-  S.books.forEach(function (b) { if (b.status === 'done') x += 60 + (b.src ? 30 : 0); });
+  S.books.forEach(function (b) { if (b.status === 'done') x += doneXp(b); });
   x += earnedBadges().length * 40;
   return x;
 }
@@ -173,7 +179,7 @@ function kanonCountries() {
 
 /* ---------- odznaki ---------- */
 function BADGES() {
-  var done = byStatus('done'), nDone = done.length, tp = totalPages(), st = Math.max(streak(), bestStreak());
+  var done = byStatus('done').filter(isBook), nDone = done.length, tp = totalPages(), st = Math.max(streak(), bestStreak());
   var kDone = done.filter(function (b) { return b.src && b.src.list === 'kanon'; }).length;
   var cDone = done.filter(function (b) { return b.src && b.src.list === 'czarne'; });
   var kc = kanonCountries(), touched = 0, full = 0;

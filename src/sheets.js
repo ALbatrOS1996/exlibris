@@ -55,19 +55,24 @@ function applyCover(b) {
 }
 
 /* ---------- DODAWANIE ---------- */
-var addState = { mode: 'search', q: '', results: null, pre: null };
+var addState = { kind: 'book', mode: 'search', q: '', results: null, pre: null };
 function addSheet(mode) {
-  addState.mode = mode || 'search'; addState.pre = null;
+  addState.kind = 'book'; addState.mode = mode || 'search'; addState.pre = null;
   drawAdd();
 }
 function drawAdd() {
-  var a = addState, h = '<h2>Nowa książka</h2><div class="seg"><button data-mode="search" class="' + (a.mode === 'search' ? 'on' : '') + '">Wyszukaj</button><button data-mode="form" class="' + (a.mode === 'form' ? 'on' : '') + '">Wpisz ręcznie</button></div>';
+  var a = addState, h = '<h2>' + KIND[a.kind].add + '</h2><div class="seg seg3">' + ['book', 'audio', 'art'].map(function (k) {
+    return '<button data-kind="' + k + '" class="' + (a.kind === k ? 'on' : '') + '">' + (KIND[k].icon || '📖') + ' ' + KIND[k].name + '</button>'; }).join('') + '</div>';
+  var bindKinds = function (root) { $$('[data-kind]', root).forEach(function (b) { b.onclick = function () { stopScan(); addState.kind = b.dataset.kind; drawAdd(); }; }); };
+  if (a.kind === 'art') { var ar = openSheet(h + artFormHtml({})); pasteTarget = null; bindKinds(ar); return bindArt(ar); }
+  h += '<div class="seg"><button data-mode="search" class="' + (a.mode === 'search' ? 'on' : '') + '">Wyszukaj</button><button data-mode="form" class="' + (a.mode === 'form' ? 'on' : '') + '">Wpisz ręcznie</button></div>';
   if (a.mode === 'search') {
     h += '<form class="searchrow" id="addSearch"><div class="searchbox">' + ico('search') + '<input id="addQ" placeholder="Tytuł, autor albo ISBN" value="' + esc(a.q) + '" enterkeyhint="search" autocomplete="off"></div>' +
       (canScan() ? '<button type="button" class="icon-btn" id="btnScan" aria-label="Skanuj kod ISBN" style="background:var(--card);color:var(--ink);border:1px solid var(--line)">' + ico('barcode') + '</button>' : '') +
       '<button class="icon-btn" aria-label="Szukaj">' + ico('arrow') + '</button></form><div id="scanBox"></div><div class="results" id="addRes">' + resultsHtml() + '</div>';
   } else h += formHtml(a.pre || {});
   var root = openSheet(h);
+  bindKinds(root);
   root.querySelectorAll('[data-mode]').forEach(function (b) { b.onclick = function () { stopScan(); addState.mode = b.dataset.mode; if (b.dataset.mode === 'form' && !addState.pre) addState.pre = {}; drawAdd(); }; });
   if (a.mode === 'search') {
     $('#addSearch').onsubmit = function (e) { e.preventDefault(); runSearch($('#addQ').value); };
@@ -127,15 +132,18 @@ function runSearch(q) {
   searchBooks(q, show).then(function (r) { show(r, 0); });
 }
 function formHtml(p) {
+  var au = addState.kind === 'audio';
   return coverPickerHtml(p.title || p.cover ? { title: p.title || '', author: p.author || '', cover: p.cover || '' } : null) +
     '<form id="bookForm"><label class="field"><span>Tytuł</span><input name="title" required value="' + esc(p.title || '') + '"></label>' +
     '<label class="field"><span>Autor</span><input name="author" value="' + esc(p.author || '') + '"></label>' +
     '<div class="two"><label class="field"><span>Rok wydania</span><input name="year" inputmode="numeric" value="' + esc(p.year || '') + '"></label>' +
-    '<label class="field"><span>Liczba stron</span><input name="pages" type="number" min="1" inputmode="numeric" value="' + esc(p.pages || '') + '"></label></div>' +
+    '<label class="field"><span>' + (au ? 'Strony (wersja papierowa)' : 'Liczba stron') + '</span><input name="pages" type="number" min="1"' + (au ? ' required' : '') + ' inputmode="numeric" value="' + esc(p.pages || '') + '"></label></div>' +
+    (au ? '<div class="field"><span>Czas trwania audiobooka</span>' + timeInputs('fDur', 0) + '</div>' : '') +
     '<div class="two"><label class="field"><span>Język książki</span><select name="lang">' + langOptions(p.lang || 'pl') + '</select></label>' +
-    '<label class="field"><span>Status</span><select name="status"><option value="reading">Czytam teraz</option><option value="done">Już przeczytana</option><option value="want">Na później</option></select></label></div>' +
+    '<label class="field"><span>Status</span><select name="status"><option value="reading">' + (au ? 'Słucham teraz' : 'Czytam teraz') + '</option><option value="done">' + (au ? 'Już wysłuchany' : 'Już przeczytana') + '</option><option value="want">Na później</option></select></label></div>' +
     '<div class="two"><label class="field" id="fStart"><span>Początek</span><input type="date" name="start" value="' + today() + '"></label>' +
-    '<label class="field" id="fCur"><span>Jestem na stronie</span><input type="number" min="0" name="cur" value="0"></label>' +
+    (au ? '<div class="field" id="fCur"><span>Już wysłuchane</span>' + timeInputs('fHeard', 0) + '</div>'
+      : '<label class="field" id="fCur"><span>Jestem na stronie</span><input type="number" min="0" name="cur" value="0"></label>') +
     '<label class="field" id="fEnd" hidden><span>Koniec</span><input type="date" name="end" value="' + today() + '"></label></div>' +
     '<input type="hidden" name="isbn" value="' + esc(p.isbn || '') + '"><button class="pill" style="width:100%;margin-top:6px">' + ico('plus') + 'Dodaj na półkę</button></form>';
 }
@@ -149,14 +157,16 @@ function bindForm(root, _) {
   f.title.oninput = f.author.oninput = function () { if (!pickedCover) pickerShow(''); };
   f.onsubmit = function (e) {
     e.preventDefault();
-    var pages = +f.pages.value || 0, st = f.status.value;
-    var b = newBook({ title: f.title.value.trim(), author: f.author.value.trim(), year: f.year.value.trim(), pages: pages, status: st, lang: f.lang.value,
-      start: st === 'want' ? '' : f.start.value || today(), end: st === 'done' ? f.end.value || today() : '', isbn: f.isbn.value });
-    if (st === 'reading' && +f.cur.value) { b.cur = Math.min(pages || 1e9, +f.cur.value); }
+    var pages = +f.pages.value || 0, st = f.status.value, au = addState.kind === 'audio', mins = au ? readTime(root, 'fDur') : 0;
+    if (au && !mins) { toast('🎧', 'Podaj czas trwania audiobooka'); $('#fDurH', root).focus(); return; }
+    var b = newBook(Object.assign({ title: f.title.value.trim(), author: f.author.value.trim(), year: f.year.value.trim(), pages: pages, status: st, lang: f.lang.value,
+      start: st === 'want' ? '' : f.start.value || today(), end: st === 'done' ? f.end.value || today() : '', isbn: f.isbn.value }, au ? { kind: 'audio', mins: mins, curMin: st === 'done' ? mins : 0 } : {}));
+    if (au && st === 'reading') { b.curMin = Math.min(mins - 1, readTime(root, 'fHeard')); b.cur = audioPage(b, b.curMin); }
+    if (!au && st === 'reading' && +f.cur.value) { b.cur = Math.min(pages || 1e9, +f.cur.value); }
     if (st === 'done' && !pages) b.cur = 0;
     applyCover(b); save();
     closeSheet(); buzz([15, 30, 15]);
-    if (st === 'done') { confetti(60); toast('📜', 'Dodano do przeczytanych', esc(b.title) + ' · ' + niceDate(b.end)); }
+    if (st === 'done') { confetti(60); toast(au ? '🎧' : '📜', au ? 'Dodano do wysłuchanych' : 'Dodano do przeczytanych', esc(b.title) + ' · ' + niceDate(b.end)); }
     else toast(st === 'want' ? '🔖' : '📖', st === 'want' ? 'Odłożone na później' : 'Na pulpicie!', esc(b.title));
     if (!b.cover || !b.pages) enrichBook(b).then(function (ch) { if (ch) { if (b.status === 'done') { b.cur = b.pages; save(); } render(); } });
     afterChange();
@@ -167,18 +177,25 @@ function bindForm(root, _) {
 /* ---------- SZCZEGÓŁY ---------- */
 function detailSheet(id) {
   var b = book(id); if (!b) return;
-  var src = b.src ? CATS[b.src.list] : null, lbl = { reading: 'czytam', done: 'przeczytana', want: 'na później' };
+  var src = b.src ? CATS[b.src.list] : null, k = kindOf(b), au = k === 'audio' && b.mins && b.pages;
   var h = '<div class="detail-top">' + coverHtml(b) + '<div><h2>' + esc(b.title) + '</h2><div class="au">' + esc(b.author) + (b.year ? ' · ' + esc(b.year) : '') + '</div>' +
-    '<div class="src"><span class="badge-s ' + b.status + '" id="dStatus">' + lbl[b.status] + '</span>' +
+    '<div class="src"><span class="badge-s ' + b.status + '" id="dStatus">' + stLabel(b) + '</span>' +
+    (k !== 'book' ? '<span class="badge-s want">' + KIND[k].icon + ' ' + KIND[k].name + (b.mins ? ' · ' + fmtMin(b.mins) : '') + '</span>' : '') +
     (isForeign(b) ? '<span class="badge-s want">🌍 ' + langName(b.lang) + ' · cel ' + goalFor(b) + ' s.</span>' : '') + (src ? '<span class="badge-s want" style="color:var(--gold);background:color-mix(in srgb,var(--gold) 18%,transparent)">' + src.name + '</span>' : '') + '</div></div></div>';
+  if (k === 'art') h += '<div class="art-count"><div><b>' + fmt(b.chars) + '</b><span>znaków ze spacjami</span></div>' + (b.solid ? '<div><b>' + fmt(b.solid) + '</b><span>znaków bez spacji</span></div>' : '') +
+    '<div class="main"><b>' + a5Txt(b.chars, b.per) + '</b><span>stron A5 (po ' + fmt(b.per || a5Chars()) + ' zn.)</span></div></div>' +
+    (safeUrl(b.url) ? '<a class="pill ghost" style="width:100%;margin-bottom:12px;text-decoration:none" href="' + esc(safeUrl(b.url)) + '" target="_blank" rel="noopener noreferrer">Otwórz artykuł ' + ico('arrow') + '</a>' : '');
   h += '<div class="card prog-card" style="padding:16px">' + '<div id="dRing">' + ring(pct(b), 'big') + '</div><div class="ctl">' +
-    (b.pages ? '<div class="pgin"><input id="dPage" type="number" inputmode="numeric" min="0" max="' + b.pages + '" value="' + b.cur + '"><span>/ ' + b.pages + ' stron</span></div>' +
+    (au ? timeInputs('dT', b.curMin || 0) + '<p class="muted" style="margin:6px 0 8px;font-size:12.5px">z ' + fmtMin(b.mins) + ' · <span id="dEq">≈ str. ' + b.cur + ' z ' + b.pages + '</span></p>' +
+      '<input type="range" id="dRange" min="0" max="' + b.mins + '" value="' + (b.curMin || 0) + '">' +
+      '<div class="quick" style="grid-template-columns:repeat(4,1fr);margin-top:10px"><button data-dmin="5">+5′</button><button data-dmin="15">+15′</button><button data-dmin="30">+30′</button><button data-dmin="60">+60′</button></div>'
+      : b.pages ? '<div class="pgin"><input id="dPage" type="number" inputmode="numeric" min="0" max="' + b.pages + '" value="' + b.cur + '"><span>/ ' + b.pages + ' stron</span></div>' +
       '<input type="range" id="dRange" min="0" max="' + b.pages + '" value="' + b.cur + '">' +
       '<div class="quick" style="grid-template-columns:repeat(4,1fr);margin-top:10px"><button data-dadd="1">+1</button><button data-dadd="10">+10</button><button data-dadd="25">+25</button><button data-dadd="50">+50</button></div>'
       : '<p class="muted" style="margin:0 0 8px">Podaj liczbę stron, żeby śledzić postęp.</p><div class="pgin"><input id="dPagesSet" type="number" min="1" placeholder="np. 320"><button class="pill sm" id="dPagesOk">Zapisz</button></div>') +
     '</div></div>';
-  h += '<div class="btnrow">' + (b.status !== 'done' ? '<button class="pill gold" id="dFinish">' + ico('check') + 'Ukończona</button>' : '') +
-    (b.status === 'want' ? '<button class="pill" id="dStart">Zaczynam czytać</button>' : '') +
+  h += '<div class="btnrow">' + (b.status !== 'done' ? '<button class="pill gold" id="dFinish">' + ico('check') + { book: 'Ukończona', audio: 'Wysłuchany', art: 'Przeczytany' }[k] + '</button>' : '') +
+    (b.status === 'want' ? '<button class="pill" id="dStart">' + (k === 'audio' ? 'Zaczynam słuchać' : 'Zaczynam czytać') + '</button>' : '') +
     (b.status === 'reading' ? '<button class="pill ghost" id="dLater">Na później</button>' : '') + '</div>';
   h += '<div class="sec" style="margin-top:18px"><h2>Ocena i notatki</h2></div><div class="stars" id="dStars">' + [1, 2, 3, 4, 5].map(function (n) { return '<button data-n="' + n + '" class="' + (b.rating >= n ? 'on' : '') + '">' + ico('star') + '</button>'; }).join('') + '</div>' +
     '<label class="field" style="margin-top:10px"><textarea id="dNotes" placeholder="Cytaty, myśli, kontekst historyczny…">' + esc(b.notes) + '</textarea></label>';
@@ -190,25 +207,39 @@ function detailSheet(id) {
   }
   h += '<details style="margin-top:18px"><summary class="pill ghost" style="width:100%;list-style:none">Edytuj dane i okładkę</summary><div style="margin-top:14px">' + coverPickerHtml(b) +
     '<label class="field"><span>Tytuł</span><input id="eTitle" value="' + esc(b.title) + '"></label><label class="field"><span>Autor</span><input id="eAuthor" value="' + esc(b.author) + '"></label>' +
-    '<div class="three"><label class="field"><span>Rok</span><input id="eYear" value="' + esc(b.year) + '"></label><label class="field"><span>Strony</span><input id="ePages" type="number" min="1" value="' + (b.pages || '') + '"></label>' +
+    (k === 'art' ? '<div class="two"><label class="field"><span>Znaki ze spacjami</span><input id="eChars" type="number" min="1" value="' + b.chars + '"></label><label class="field"><span>Link</span><input id="eUrl" value="' + esc(b.url || '') + '"></label></div>'
+      : '<div class="two"><label class="field"><span>Forma</span><select id="eKind"><option value="book">Książka</option><option value="audio"' + (k === 'audio' ? ' selected' : '') + '>Audiobook</option></select></label>' +
+        '<div class="field" id="eDurBox"' + (k === 'audio' ? '' : ' hidden') + '><span>Czas trwania</span>' + timeInputs('eDur', b.mins || 0) + '</div></div>') +
+    '<div class="three"' + (k === 'art' ? ' hidden' : '') + '><label class="field"><span>Rok</span><input id="eYear" value="' + esc(b.year) + '"></label><label class="field"><span>Strony</span><input id="ePages" type="number" min="1" value="' + (b.pages || '') + '"></label>' +
     '<label class="field"><span>ISBN</span><input id="eIsbn" value="' + esc(b.isbn) + '"></label></div>' +
-    '<label class="field"><span>Język książki</span><select id="eLang">' + langOptions(b.lang || 'pl') + '</select></label>' +
-    '<div class="btnrow"><button class="pill" id="eSave">Zapisz zmiany</button><button class="pill ghost" id="eFind">Znajdź okładkę</button><button class="pill ghost" id="eDel" style="color:var(--rose)">' + ico('trash') + 'Usuń</button></div></div></details>';
+    '<label class="field"><span>Język</span><select id="eLang">' + langOptions(b.lang || 'pl') + '</select></label>' +
+    '<div class="btnrow"><button class="pill" id="eSave">Zapisz zmiany</button><button class="pill ghost" id="eFind"' + (k === 'art' ? ' hidden' : '') + '>Znajdź okładkę</button><button class="pill ghost" id="eDel" style="color:var(--rose)">' + ico('trash') + 'Usuń</button></div></div></details>';
   var root = openSheet(h, function () { render(); });
   bindDetail(root, b);
 }
 function bindDetail(root, b) {
-  var upd = function (page, ev) {
-    var res = setProgress(b, page);
-    if (!res.delta) return;
+  var au = kindOf(b) === 'audio' && b.mins && b.pages;
+  var upd = function (val, ev) {
+    var res = au ? setMinutes(b, val) : setProgress(b, val);
+    if (!res.delta && !res.mins) { if (au) showTime(); return; }
     var c = $('#dRing .v', root), r = 54, C = 2 * Math.PI * r;
     c.style.strokeDashoffset = C * (1 - pct(b) / 100); $('#dRing span', root).textContent = pct(b) + '%';
     $('#dRing', root).classList.remove('pop'); void $('#dRing', root).offsetWidth; $('#dRing', root).classList.add('pop');
+    if (au) showTime();
     if ($('#dPage', root)) { $('#dPage', root).value = b.cur; $('#dRange', root).value = b.cur; }
     if (res.finished) closeSheet();
     celebrateProgress(b, res, ev);
   };
-  if (b.pages) {
+  function showTime() {
+    $('#dTH', root).value = Math.floor((b.curMin || 0) / 60); $('#dTM', root).value = (b.curMin || 0) % 60; $('#dRange', root).value = b.curMin || 0;
+    $('#dEq', root).textContent = '≈ str. ' + b.cur + ' z ' + b.pages;
+  }
+  if (au) {
+    $('#dTH', root).onchange = $('#dTM', root).onchange = function (e) { upd(readTime(root, 'dT'), e); };
+    $('#dRange', root).onchange = function (e) { upd(+this.value, e); };
+    $('#dRange', root).oninput = function () { $('#dTH', root).value = Math.floor(this.value / 60); $('#dTM', root).value = this.value % 60; };
+    $$('[data-dmin]', root).forEach(function (x) { x.onclick = function (e) { upd((b.curMin || 0) + +x.dataset.dmin, e); }; });
+  } else if (b.pages) {
     $('#dPage', root).onchange = function (e) { upd(+this.value, e); };
     $('#dRange', root).onchange = function (e) { upd(+this.value, e); };
     $('#dRange', root).oninput = function () { $('#dPage', root).value = this.value; };
@@ -232,10 +263,23 @@ function bindDetail(root, b) {
   $('#dStartD', root).onchange = function () { b.start = this.value; save(); };
   var ed = $('#dEndD', root); if (ed) ed.onchange = function () { if (this.value) { b.end = this.value; save(); toast('📅', 'Data ukończenia: ' + niceDate(b.end)); } };
   bindCoverPicker(root, function () { return { title: $('#eTitle', root).value, author: $('#eAuthor', root).value }; }, function () { applyCover(b); save(); });
+  var ek = $('#eKind', root); if (ek) ek.onchange = function () { $('#eDurBox', root).hidden = ek.value !== 'audio'; };
   $('#eSave', root).onclick = function () {
+    var toAudio = ek && ek.value === 'audio', dur = toAudio ? readTime(root, 'eDur') : 0;
+    if (toAudio && (!dur || !(+$('#ePages', root).value))) { toast('🎧', 'Audiobook potrzebuje czasu i liczby stron', 'Strony podaj z wersji papierowej.'); return; }
     b.title = $('#eTitle', root).value.trim() || b.title; b.author = $('#eAuthor', root).value.trim(); b.year = $('#eYear', root).value.trim(); b.isbn = $('#eIsbn', root).value.trim(); b.lang = $('#eLang', root).value;
     var p = +$('#ePages', root).value || 0;
+    if (b.kind === 'art') {
+      b.url = safeUrl($('#eUrl', root).value); var ch = Math.max(1, Math.round(+$('#eChars', root).value || b.chars));
+      if (ch !== b.chars) { b.chars = ch; b.solid = 0; }
+      p = a5Round(b.chars, b.per);
+    }
     if (p !== b.pages) { b.pages = p; if (b.status === 'done') b.cur = p; else b.cur = Math.min(b.cur, p); }
+    if (toAudio) {
+      var share = b.mins ? (b.curMin || 0) / b.mins : b.cur / b.pages;
+      if (dur !== b.mins) b.curMin = b.kind === 'audio' ? Math.min(b.curMin || 0, dur - 1) : Math.min(dur - 1, Math.round(share * dur));
+      b.kind = 'audio'; b.mins = dur; if (b.status === 'done') b.curMin = dur; b.cur = audioPage(b, b.curMin);
+    } else if (b.kind === 'audio') { delete b.kind; delete b.mins; delete b.curMin; }
     applyCover(b); save(); toast('✔️', 'Zapisano'); detailSheet(b.id);
   };
   $('#eFind', root).onclick = function () {

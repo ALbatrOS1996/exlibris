@@ -81,7 +81,7 @@ function celebrateProgress(b, res, ev) {
   if (!res.delta) return;
   var x = ev && ev.clientX ? ev.clientX : innerWidth / 2, y = ev && ev.clientY ? ev.clientY : innerHeight / 2;
   if (res.delta > 0) { floater('+' + res.delta, x, y); setTimeout(function () { floater('+' + res.delta + ' XP', x + 26, y - 10, 'xp'); }, 160); buzz(10); }
-  if (res.finished) { setTimeout(function () { celebrateFinish(b); }, 250); return; }
+  if (res.finished) { setTimeout(function () { celebrateFinish(b); }, 250); if (!isBook(b)) goalToast(res.dayBefore, res.dayAfter); return; }
   [25, 50, 75, 90].forEach(function (m) {
     if (res.before < m && res.after >= m) {
       var t = { 25: ['🌱', 'Ćwierć drogi!'], 50: ['⚖️', 'Półmetek!'], 75: ['🏇', 'Trzy czwarte za tobą!'], 90: ['🏁', 'Ostatnia prosta!'] }[m];
@@ -89,8 +89,11 @@ function celebrateProgress(b, res, ev) {
       if (m >= 50) confetti(m === 90 ? 70 : 40);
     }
   });
-  if (res.dayBefore < 1 && res.dayAfter >= 1) { setTimeout(function () { toast('🔥', 'Cel dnia osiągnięty!', 'Seria: ' + streak() + ' ' + plural(streak(), 'dzień', 'dni', 'dni') + '. ' + maxim(), 4200); confetti(50); buzz([30, 50, 30]); }, 500); }
+  goalToast(res.dayBefore, res.dayAfter);
   afterChange();
+}
+function goalToast(before, after) {
+  if (before < 1 && after >= 1) { setTimeout(function () { toast('🔥', 'Cel dnia osiągnięty!', 'Seria: ' + streak() + ' ' + plural(streak(), 'dzień', 'dni', 'dni') + '. ' + maxim(), 4200); confetti(50); buzz([30, 50, 30]); }, 500); }
 }
 var lastRank = null;
 function afterChange() {
@@ -106,12 +109,16 @@ function afterChange() {
 function updateRankLine() { $('#rankLine').textContent = rankOf(xp()).name; }
 
 function celebrateFinish(b) {
+  if (!isBook(b)) { // artykuł: krócej, bez pełnego ekranu
+    toast('📰', 'Przeczytany: ' + esc(b.title), fmt(b.chars) + ' znaków · ' + a5Txt(b.chars, b.per) + ' str. A5 · +' + doneXp(b) + ' XP', 4200);
+    confetti(50); buzz([20, 40, 20]); afterChange(); render(); return;
+  }
   var nYear = finished().filter(function (x) { return x.end.slice(0, 4) === today().slice(0, 4); }).length;
   var el = $('#celebrate');
   el.innerHTML = '<div class="cel"><div class="wax">FINIS</div>' + coverHtml(b) +
-    '<h2>' + esc(b.title) + '</h2><p>Ukończona ' + niceDate(b.end) + '. To ' + nYear + '. książka w tym roku' +
+    '<h2>' + esc(b.title) + '</h2><p>' + (b.mins ? '🎧 Wysłuchany ' : 'Ukończona ') + niceDate(b.end) + '. To ' + nYear + '. książka w tym roku' +
     (S.settings.yearGoal ? ' (cel: ' + S.settings.yearGoal + ')' : '') + '.</p>' +
-    '<div class="gains"><span>+' + (60 + (b.src ? 30 : 0)) + ' XP</span><span class="b">' + fmt(b.pages) + ' stron</span>' + (b.src ? '<span class="b">' + CATS[b.src.list].name + ' ✓</span>' : '') + '</div>' +
+    '<div class="gains"><span>+' + doneXp(b) + ' XP</span><span class="b">' + fmt(b.pages) + ' stron</span>' + (b.mins ? '<span class="b">' + fmtMin(b.mins) + '</span>' : '') + (b.src ? '<span class="b">' + CATS[b.src.list].name + ' ✓</span>' : '') + '</div>' +
     '<div class="quote">' + MAXIMS[Math.floor(Math.random() * MAXIMS.length)][0] + '</div>' +
     '<p>Jak oceniasz?</p><div class="stars" id="celStars">' + [1, 2, 3, 4, 5].map(function (n) { return '<button data-n="' + n + '" class="' + (b.rating >= n ? 'on' : '') + '">' + ico('star') + '</button>'; }).join('') + '</div>' +
     '<button class="pill" id="celOk">Dalej</button></div>';
